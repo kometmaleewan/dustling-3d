@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<style>
+  body{margin:0;font-family:var(--font-sans,system-ui,sans-serif);background:var(--background,#fff);color:var(--foreground,#171717)}
+  #view{position:relative;height:620px;border-radius:var(--radius,8px);overflow:hidden;background:#0d0b1a}
+  #view canvas{display:block}
+  .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px;font-size:13px}
+  .seg{display:inline-flex;border:1px solid var(--border,#e5e5e5);border-radius:var(--radius,8px);overflow:hidden}
+  .seg button{border:0;background:var(--secondary,#f4f4f5);color:var(--secondary-foreground,#171717);padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+  .seg button.on{background:var(--primary,#171717);color:var(--primary-foreground,#fff)}
+  .seg button:hover:not(.on){background:var(--accent,#e5e5e5);color:var(--accent-foreground,#171717)}
+  .lbl{font-size:12px;color:var(--muted-foreground,#737373)}
+  label.ck{display:flex;align-items:center;gap:5px;font-size:12px}
+  .hud{position:absolute;left:12px;top:10px;font-size:11px;color:#b9b3d6;pointer-events:none;line-height:1.5}
+  #tip{position:absolute;right:12px;bottom:12px;max-width:330px;padding:10px 12px;border-radius:8px;background:rgba(20,17,38,.92);color:#ece9ff;border:1px solid #3b3560;font-size:12.5px;line-height:1.45;display:none}
+  #legend{position:absolute;left:12px;bottom:12px;font-size:11px;color:#d9d4f5;background:rgba(20,17,38,.8);border:1px solid #3b3560;border-radius:8px;padding:8px 10px;display:none;line-height:1.6}
+  #legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  #cost{position:absolute;right:12px;top:10px;width:300px;font-size:12px;color:#ece9ff;background:rgba(20,17,38,.9);border:1px solid #3b3560;border-radius:8px}
+  #cost .hd{padding:7px 10px;cursor:pointer;display:flex;gap:6px;align-items:center}
+  #cost .hd b{margin-left:auto;font-size:14px;color:#ffd27a}
+  #costBody{display:none;padding:0 10px 8px;max-height:360px;overflow:auto;line-height:1.45}
+  #cost.open #costBody{display:block}
+  #cost .row{display:flex;justify-content:space-between;gap:8px;border-top:1px solid rgba(255,255,255,.06);padding:2px 0}
+  #cost .row i{font-style:normal;color:#a7a1c8;margin-left:6px;font-size:10.5px}
+  #cost .row.tot{border-top:1px solid #6b62a8;margin-top:3px;font-size:13px}
+  #cost .row.tot b{color:#ffd27a}
+  #cost .m{color:#a7a1c8;font-size:10.5px;margin-top:4px}
+  #pushHud{position:absolute;left:12px;top:30px;max-width:390px;padding:9px 11px;border-radius:8px;background:rgba(20,17,38,.9);color:#ece9ff;border:1px solid #3b3560;font-size:12px;line-height:1.5;display:none}
+  #pushHud b{color:#ffd27a}
+  #pushHud .ok{color:#7ee2a8;font-weight:600}
+  #pushHud .bad{color:#ff8a8a;font-weight:600}
+  #pushHud .m{color:#a7a1c8;font-size:11px}
+  input[type=range]{width:110px;accent-color:var(--primary,#171717)}
+  .note{font-size:11.5px;color:var(--muted-foreground,#737373);margin-top:8px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="lbl">ท่า</span>
+  <span class="seg" id="mode"><button data-v="walk" class="on">เดิน</button><button data-v="stand">ยืน</button><button data-v="wave">โบกมือ</button><button data-v="hug">ขอกอด</button><button data-v="dance">ดีใจ</button><button data-v="look">มองรอบ ๆ</button><button data-v="sleep">ง่วง</button><button data-v="scared">ตกใจ</button><button data-v="pet">ลูบหัว</button></span>
+</div>
+<div class="bar">
+  <span class="lbl">ตา</span>
+  <span class="seg" id="eyes"><button data-v="auto" class="on">อัตโนมัติ</button><button data-v="normal">Normal</button><button data-v="happy">Happy</button><button data-v="excited">Excited</button><button data-v="love">Love</button><button data-v="sleepy">Sleepy</button><button data-v="curious">Curious</button><button data-v="wink">Wink</button><button data-v="surprised">Surprised</button><button data-v="comfort">Comfort</button></span>
+</div>
+<div class="bar">
+  <span class="lbl">มุมมอง</span>
+  <span class="seg" id="look"><button data-v="plush" class="on">ตุ๊กตาขน</button><button data-v="xray">X-ray</button><button data-v="mech">กลไกอย่างเดียว</button></span>
+  <span class="lbl">ความเร็ว</span>
+  <span class="seg" id="spd"><button data-v="1" class="on">1×</button><button data-v="0.5">½×</button><button data-v="0.2">⅕×</button></span>
+  <label class="ck"><input type="checkbox" id="follow" checked> กล้องตาม</label>
+</div>
+<div class="bar">
+  <span class="lbl">คลิกที่หุ่น</span>
+  <span class="seg" id="clickm"><button data-v="push" class="on">ผลัก</button><button data-v="name">ดูชื่อชิ้นส่วน</button></span>
+  <label class="ck">แรงผลัก <input type="range" id="force" min="0.1" max="3" step="0.1" value="0.6"> <b id="forceV">0.6 N</b> นาน 0.1 วิ</label>
+  <label class="ck"><input type="checkbox" id="ai" checked> AI ทรงตัว (servo เอว + สะโพก)</label>
+  <span class="seg"><button id="lift">ยกขึ้นตั้งใหม่</button></span>
+  <span class="lbl">· คลิกที่พื้น = ตำแหน่งเจ้าของ (หุ่นเดินตาม)</span>
+</div>
+<div id="view">
+  <div class="hud" id="hud">ลากเพื่อหมุน · scroll ซูม · คลิกที่หุ่น = ผลัก · คลิกที่พื้น = เจ้าของ</div>
+  <div id="legend">
+    <i style="background:#1d1f23;border:1px solid #888"></i>MG90S ×7 (สะโพก 2 · เอว 1 · คอ 2 · แขน 2) + ฮอร์นขาว<br>
+    <i style="background:#1f4fa8"></i>ESP32-S3 · IMU · จอ · touch<br><i style="background:#c8a265"></i>แผงกระจายไฟ servo (แผ่นปริ้นอเนกประสงค์)<br><i style="background:#f08a24"></i>สาย: servo น้ำตาล/แดง/ส้ม · ไฟ แดง/ดำ · จอ 7 เส้น<br>
+    <i style="background:#8fb3d9"></i>แบต 2S · <i style="background:#2f72d6"></i>XL4015 6V / MP1584 5V<br>
+    <i style="background:#e8e3d8"></i>โครงพิมพ์ 3D
+  </div>
+  <div id="tip"></div>
+  <div id="pushHud"></div>
+  <div id="cost"><div class="hd" id="costHd">ค่าอุปกรณ์ต่อตัว <b id="costTotal"></b> <span id="costArr">▾</span></div><div id="costBody"></div></div>
+</div>
+<div class="note">แบบ 3 servo ที่ขา (MG90S ×7): สะโพกพับหน้า-หลัง 2 ตัว + เอียงตัวที่เอว 1 ตัว + คอ 2 + แขน 2 · ขนาดชิ้นส่วนตามสเปก: MG90S 22.8×12.2×28.5 มม. (แท็บ 32.5 มม.), ESP32-S3-DevKitC-1 62.74×25.4 มม., GC9A01 1.28" · ทุกข้อต่อขันเข้าฮอร์นที่เสียบบนเฟือง spline ของ servo ฝั่งตรงข้ามมีเดือยรับ · สายไฟเดินจริงและงอตามข้อต่อ (ดูในโหมด X-ray) · ตำแหน่งเป็นการออกแบบเบื้องต้น ยังไม่ได้ตรวจชนใน CAD และยังไม่ใช่การจำลองฟิสิกส์ · ลุกเองไม่ได้</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+// ---------------- renderer / scene ----------------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// background: night sky gradient
+{
+  const c = document.createElement('canvas'); c.width = 16; c.height = 256; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0,0,0,256); gr.addColorStop(0,'#0b0a1c'); gr.addColorStop(.55,'#231b3d'); gr.addColorStop(1,'#3a2a3a');
+  g.fillStyle = gr; g.fillRect(0,0,16,256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+const camera = new THREE.PerspectiveCamera(32, 1, 2, 20000);
+camera.position.set(400, 175, 190);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 95, 0); controls.enableDamping = true; controls.minDistance = 120; controls.maxDistance = 1800;
+
+scene.add(new THREE.HemisphereLight(0xb9a8ff, 0x2a1d1a, 0.55));
+const key = new THREE.DirectionalLight(0xffe2c2, 2.2); key.position.set(250, 420, 260);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, {left:-260, right:260, top:260, bottom:-260, near:50, far:1500}); key.shadow.bias = -0.0004;
+scene.add(key); scene.add(key.target);
+const rim = new THREE.DirectionalLight(0x9f8cff, 1.6); rim.position.set(-300, 220, -320); scene.add(rim);
+const fill = new THREE.DirectionalLight(0x86c8ff, 0.5); fill.position.set(-260, 80, 260); scene.add(fill);
+
+// floor with warm glow
+{
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(256,256,10,256,256,256); gr.addColorStop(0,'#6b4a3c'); gr.addColorStop(.45,'#3a2a33'); gr.addColorStop(1,'#16121f');
+  g.fillStyle = gr; g.fillRect(0,0,512,512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1400, 96), new THREE.MeshStandardMaterial({map:t, roughness:.85, metalness:0}));
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+}
+// stars / sparkles
+const stars = (() => {
+  const n = 700, pos = new Float32Array(n*3);
+  for (let i=0;i<n;i++){ const r = 2500+Math.random()*2500, th = Math.random()*Math.PI*2, ph = Math.random()*Math.PI*0.45;
+    pos[i*3] = r*Math.cos(th)*Math.sin(ph+0.3); pos[i*3+1] = 200 + r*Math.cos(ph+0.3)*0.9; pos[i*3+2] = r*Math.sin(th)*Math.sin(ph+0.3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({color:0xfff3c4, size:9, sizeAttenuation:true, transparent:true, opacity:.9}));
+  scene.add(p); return p;
+})();
+const sparkles = (() => {
+  const n = 60, pos = new Float32Array(n*3);
+  for (let i=0;i<n;i++){ pos[i*3]=(Math.random()-.5)*900; pos[i*3+1]=30+Math.random()*320; pos[i*3+2]=(Math.random()-.5)*900; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({color:0xffe08a, size:4, transparent:true, opacity:.9, toneMapped:false}));
+  scene.add(p); return p;
+})();
+
+// ---------------- textures ----------------
+function canvasTex(w, h, draw, srgb = true){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// strand texture: hairs grouped into locks (like real faux fur), R = hair length, G = per-lock colour variation.
+// Hairs near a lock's centre are longest, so each lock tapers to a point instead of a fuzzy halo.
+const strandTex = canvasTex(512, 512, (g, w, h) => {
+  const C = 16, N = w / C, locks = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
+    locks.push({x:(i + 0.2 + Math.random()*0.6)*C, y:(j + 0.2 + Math.random()*0.6)*C, r:9 + Math.random()*7, len:0.55 + Math.random()*0.45, c:Math.random()});
+  const d = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+    const ci = Math.floor(x/C), cj = Math.floor(y/C); let best = 0, col = Math.random()*0.3;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++){
+      const ii = (ci + di + N) % N, jj = (cj + dj + N) % N, L = locks[jj*N + ii];
+      let dx = x - (L.x + (ci + di - ii)*C - (ci + di - ii === 0 ? 0 : 0)), dy = y - (L.y + (cj + dj - jj)*C);
+      dx = x - (L.x + (ci + di - ii)*C); dy = y - (L.y + (cj + dj - jj)*C);
+      const dd = Math.hypot(dx, dy); if (dd >= L.r) continue;
+      const v = L.len*Math.pow(1 - dd/L.r, 0.55)*(0.82 + 0.18*Math.random());
+      if (v > best){ best = v; col = L.c; }
+    }
+    if (best === 0) best = Math.random()*0.18;              // short undercoat between locks
+    const k = (y*w + x)*4; d.data[k] = best*255; d.data[k+1] = col*255; d.data[k+2] = 0; d.data[k+3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+}, false);
+strandTex.magFilter = strandTex.minFilter = THREE.NearestFilter; strandTex.generateMipmaps = false;
+
+// fur colour maps (sphere UV: u 0 = -x (robot right), .25 = front, .5 = +x (robot left), .75 = back; canvas top = top)
+function streaks(g, w, h, cx, cy, rx, ry, col, n){
+  for (let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, r = Math.sqrt(Math.random());
+    const x = cx + Math.cos(a)*rx*r, y = cy + Math.sin(a)*ry*r;
+    g.strokeStyle = col.replace('A', (0.25+Math.random()*0.5).toFixed(2)); g.lineWidth = 1+Math.random()*2.5;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random()-.5)*6, y + 8 + Math.random()*22); g.stroke();
+  }
+}
+function baseFur(g, w, h){
+  g.fillStyle = '#14111c'; g.fillRect(0,0,w,h);
+  for (let i=0;i<5000;i++){ const v = 14 + Math.random()*26; g.fillStyle = `rgba(${v},${v-4},${v+14},.6)`; g.fillRect(Math.random()*w, Math.random()*h, 1.5, 3+Math.random()*7); }
+}
+const headCol = canvasTex(1024, 512, (g, w, h) => {
+  baseFur(g, w, h);
+  streaks(g, w, h, w*0.50, h*0.30, w*0.13, h*0.22, 'rgba(160,92,230,A)', 900);   // violet, robot's left
+  streaks(g, w, h, w*0.62, h*0.15, w*0.08, h*0.10, 'rgba(190,120,255,A)', 300);
+  streaks(g, w, h, w*0.02, h*0.32, w*0.11, h*0.22, 'rgba(90,170,235,A)', 700);   // cyan, robot's right
+  streaks(g, w, h, w*0.98, h*0.32, w*0.11, h*0.22, 'rgba(90,170,235,A)', 700);
+  streaks(g, w, h, w*0.20, h*0.08, w*0.10, h*0.07, 'rgba(150,100,230,A)', 250);
+});
+const bodyCol = canvasTex(1024, 512, (g, w, h) => {
+  baseFur(g, w, h);
+  streaks(g, w, h, w*0.27, h*0.72, w*0.11, h*0.14, 'rgba(110,200,245,A)', 1100);  // cyan->pink shimmer low on belly
+  streaks(g, w, h, w*0.20, h*0.78, w*0.07, h*0.10, 'rgba(235,150,225,A)', 700);
+  streaks(g, w, h, w*0.34, h*0.80, w*0.06, h*0.09, 'rgba(175,150,255,A)', 600);
+  streaks(g, w, h, w*0.02, h*0.60, w*0.06, h*0.16, 'rgba(90,150,230,A)', 400);
+  streaks(g, w, h, w*0.48, h*0.62, w*0.06, h*0.16, 'rgba(150,110,230,A)', 400);
+  streaks(g, w, h, w*0.55, h*0.55, w*0.08, h*0.20, 'rgba(120,80,190,A)', 250);
+});
+const plainCol = canvasTex(256, 128, (g, w, h) => baseFur(g, w, h));
+const tailCol = canvasTex(512, 256, (g, w, h) => { baseFur(g, w, h);
+  streaks(g, w, h, w*0.75, h*0.55, w*0.25, h*0.35, 'rgba(100,200,240,A)', 600);
+  streaks(g, w, h, w*0.55, h*0.6, w*0.2, h*0.3, 'rgba(180,110,250,A)', 500); });
+const armCol = canvasTex(512, 256, (g, w, h) => { baseFur(g, w, h);
+  streaks(g, w, h, w*0.5, h*0.92, w*0.5, h*0.08, 'rgba(120,150,230,A)', 500); });
+const tuftViolet = canvasTex(512, 256, (g, w, h) => { baseFur(g, w, h);
+  streaks(g, w, h, w*0.5, h*0.4, w*0.5, h*0.5, 'rgba(165,100,235,A)', 1400); });
+const tuftCyan = canvasTex(512, 256, (g, w, h) => { baseFur(g, w, h);
+  streaks(g, w, h, w*0.5, h*0.4, w*0.5, h*0.5, 'rgba(95,175,240,A)', 1300); });
+// length masks (1 = full fur, 0 = no fur)
+const white = canvasTex(4, 4, (g) => { g.fillStyle = '#fff'; g.fillRect(0,0,4,4); }, false);
+const headMask = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#fff'; g.fillRect(0,0,w,h);
+  g.filter = 'blur(7px)'; g.fillStyle = '#000'; g.beginPath(); g.ellipse(w*0.25, h*0.53, w*0.135, h*0.15, 0, 0, Math.PI*2); g.fill(); g.filter = 'none';
+}, false);
+const bodyMask = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#fff'; g.fillRect(0,0,w,h);
+  const gr = g.createRadialGradient(w*0.25, h*0.42, 2, w*0.25, h*0.42, 26);
+  gr.addColorStop(0,'#000'); gr.addColorStop(.6,'#333'); gr.addColorStop(1,'#fff'); g.fillStyle = gr; g.fillRect(0,0,w,h);
+}, false);
+
+// ---------------- shell fur ----------------
+const furUniforms = {uTime:{value:0}};
+const furLayers = [];   // all fur meshes (for visibility)
+function furMat({col, mask = white, h, len, grav, rep, gloss = 0.9, lift = 0.42, messy = 0.25}){
+  const m = new THREE.MeshStandardMaterial({map:col, roughness:gloss, metalness:0});
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {uH:{value:h}, uLen:{value:len}, uGrav:{value:grav}, uStrand:{value:strandTex}, uRep:{value:rep.clone().multiplyScalar(0.1)}, uMask:{value:mask}, uTime:furUniforms.uTime, uLift:{value:lift}, uMessy:{value:messy}});
+    sh.vertexShader = 'uniform float uH; uniform float uLen; uniform float uGrav; uniform float uTime; uniform float uLift; uniform float uMessy;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       // hairs leave the skin, then lie down along the comb direction (down the body, back over the crown)
+       vec3 fn = normalize(objectNormal);
+       vec3 comb = vec3(0.0, -1.0, -0.35) - dot(vec3(0.0, -1.0, -0.35), fn) * fn;
+       float cl = length(comb); comb = cl > 0.05 ? comb / cl : vec3(0.0, 0.0, -1.0);
+       vec3 wob = vec3(sin(position.y*0.33 + position.x*0.21), 0.6*sin(position.z*0.29 + position.x*0.17), cos(position.x*0.27 + position.y*0.23));
+       comb = normalize(comb + uMessy * (wob - dot(wob, fn) * fn) + 1e-4);
+       transformed += fn * uLen * uH * uLift + comb * uLen * 0.85 * uH * uH;
+       transformed.y -= uGrav * 0.35 * uH * uH;
+       transformed.xz += vec2(sin(uTime*2.1 + position.y*0.11), cos(uTime*1.7 + position.x*0.13)) * 0.18 * uH * uH;`);
+    sh.fragmentShader = 'uniform float uH; uniform sampler2D uStrand; uniform vec2 uRep; uniform sampler2D uMask;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+       vec2 st = texture2D(uStrand, vMapUv * uRep).rg;
+       float mk = texture2D(uMask, vMapUv).r;
+       if (uH > 0.0 && (st.r < uH || mk < uH * 1.05)) discard;
+       diffuseColor.rgb *= mix(0.3, 1.15, uH) * (0.82 + 0.36 * st.g);`);
+  };
+  m.customProgramCacheKey = () => 'fur2';
+  return m;
+}
+function addFur(parent, geo, o){
+  const n = o.layers || 22;
+  for (let i=0;i<n;i++){
+    const h = i/(n-1);
+    const mesh = new THREE.Mesh(geo, furMat({...o, h}));
+    if (i===0){ mesh.castShadow = true; mesh.receiveShadow = true; }
+    mesh.renderOrder = i; mesh.userData.fur = true;
+    parent.add(mesh); furLayers.push(mesh);
+  }
+}
+// hair clumps for a shaggy silhouette
+function addClumps(parent, count, sample, colorFn){
+  const geo = new THREE.CylinderGeometry(0.18, 1, 1, 6, 1, true); geo.translate(0, 0.5, 0);
+  const mat = new THREE.MeshStandardMaterial({roughness:.95, metalness:0, side:THREE.DoubleSide});
+  const im = new THREE.InstancedMesh(geo, mat, count); im.castShadow = true;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0,1,0), s = new THREE.Vector3(), c = new THREE.Color();
+  let k = 0;
+  for (let tries=0; k<count && tries<count*20; tries++){
+    const r = sample(); if (!r) continue;
+    const dir = r.n.clone().add(new THREE.Vector3((Math.random()-.5)*.7, (Math.random()-.5)*.5 + (r.droop||0), (Math.random()-.5)*.7)).normalize();
+    q.setFromUnitVectors(up, dir); s.set(r.w, r.len, r.w);
+    m4.compose(r.p, q, s); im.setMatrixAt(k, m4); colorFn(r, c); im.setColorAt(k, c); k++;
+  }
+  im.count = k; im.userData.fur = true; parent.add(im); furLayers.push(im); return im;
+}
+function onEllipsoid(rx, ry, rz){
+  const v = new THREE.Vector3(Math.random()*2-1, Math.random()*2-1, Math.random()*2-1).normalize();
+  const p = new THREE.Vector3(v.x*rx, v.y*ry, v.z*rz);
+  const n = new THREE.Vector3(p.x/(rx*rx), p.y/(ry*ry), p.z/(rz*rz)).normalize();
+  return {p, n, v};
+}
+const darkC = (c) => c.setHSL(0.72, 0.15, 0.04 + Math.random()*0.05);
+
+// ---------------- materials (mechanism) ----------------
+const M = {
+  servo: new THREE.MeshStandardMaterial({color:0x1d1f23, roughness:.55}),
+  servoTop: new THREE.MeshStandardMaterial({color:0x2a2d33, roughness:.5}),
+  spline: new THREE.MeshStandardMaterial({color:0xb48a4a, roughness:.35, metalness:.85}),
+  horn: new THREE.MeshStandardMaterial({color:0xf2f2ee, roughness:.55}),
+  screw: new THREE.MeshStandardMaterial({color:0xc9ced6, roughness:.3, metalness:.9}),
+  hole: new THREE.MeshStandardMaterial({color:0x0b0b0c, roughness:.8}),
+  label: new THREE.MeshStandardMaterial({color:0x2a56c6, roughness:.6}),
+  frame: new THREE.MeshStandardMaterial({color:0xaaa292, roughness:.8}),
+  frameGhost: new THREE.MeshStandardMaterial({color:0xe8e3d8, roughness:.7, transparent:true, opacity:.14, depthWrite:false, side:THREE.DoubleSide}),
+  pcbBlack: new THREE.MeshStandardMaterial({color:0x1a1b1d, roughness:.55}),
+  pcbBlue: new THREE.MeshStandardMaterial({color:0x1f4fa8, roughness:.5}),
+  pcbGreen: new THREE.MeshStandardMaterial({color:0x1d6b3a, roughness:.5}),
+  perf: new THREE.MeshStandardMaterial({color:0xc8a265, roughness:.7}),
+  chip: new THREE.MeshStandardMaterial({color:0x121212, roughness:.4}),
+  shield: new THREE.MeshStandardMaterial({color:0xb9bec5, roughness:.25, metalness:.9}),
+  gold: new THREE.MeshStandardMaterial({color:0xd8b04a, roughness:.25, metalness:.95}),
+  header: new THREE.MeshStandardMaterial({color:0x151515, roughness:.6}),
+  inductor: new THREE.MeshStandardMaterial({color:0x3b3b3e, roughness:.5}),
+  capBlue: new THREE.MeshStandardMaterial({color:0x22407e, roughness:.4}),
+  terminal: new THREE.MeshStandardMaterial({color:0x2f72d6, roughness:.5}),
+  battery: new THREE.MeshStandardMaterial({color:0x8fb3d9, roughness:.45}),
+  glass: new THREE.MeshStandardMaterial({color:0x0a0a12, roughness:.15, metalness:.2}),
+  power: new THREE.MeshStandardMaterial({color:0xf59e0b, roughness:.5}),
+  sensor: new THREE.MeshStandardMaterial({color:0xa855f7, roughness:.6}),
+  boot: new THREE.MeshStandardMaterial({color:0x1d1922, roughness:.95}),
+  sole: new THREE.MeshStandardMaterial({color:0x6e5a52, roughness:.9}),
+  face: new THREE.MeshPhysicalMaterial({color:0x08070b, roughness:.8, clearcoat:.15, clearcoatRoughness:.6}),
+};
+const mech = [];   // mechanism groups (hidden in plush mode)
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function group(parent, pos = [0,0,0]){ const g = new THREE.Group(); g.position.set(...pos); parent.add(g); return g; }
+function mechGroup(parent, pos){ const g = group(parent, pos); mech.push(g); return g; }
+function mesh(parent, geo, mat, pos, name, price){ const m = new THREE.Mesh(geo, mat); if (pos) m.position.set(...pos); m.castShadow = true;
+  if (name) m.userData.name = name; if (price) m.userData.price = price; parent.add(m); return m; }
+function rbox(parent, size, pos, mat, name, r = 1, price){
+  return mesh(parent, new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.max(0.05, Math.min(r, Math.min(...size)/2.2))), mat, pos, name, price); }
+function cyl(parent, r, h, pos, mat, axis = 'y', name, seg = 20){ const g = new THREE.CylinderGeometry(r, r, h, seg);
+  if (axis === 'x') g.rotateZ(Math.PI/2); if (axis === 'z') g.rotateX(Math.PI/2); return mesh(parent, g, mat, pos, name); }
+function orient(obj, xDir, yDir){ const X = xDir.clone().normalize(), Y = yDir.clone().normalize(), Z = new THREE.Vector3().crossVectors(X, Y);
+  obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); }
+function beam(parent, a, b, w, t, mat, name){   // a printed strut between two points (thickness t along local x)
+  const A = V(...a), B = V(...b); const m = rbox(parent, [t, A.distanceTo(B), w], [0,0,0], mat, name, 1);
+  m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0,1,0), B.clone().sub(A).normalize()); return m; }
+function anchor(obj, x, y, z){ const o = new THREE.Object3D(); o.position.set(x, y, z); obj.add(o); return o; }
+
+// ---- MG90S micro servo, built to its catalogue size: case 22.8 x 12.2, height 22.7 + 1.6 gear cap + 3.0 brass spline,
+// mounting tabs 32.5 mm tip-to-tip, output shaft 5.9 mm from one end. Local frame: +y = shaft, +x = along the case,
+// origin = shaft axis on the case top. Returns the case group, an un-rotated pivot at the spline tip (the moving
+// part hangs on it and rotates about the shaft axis) and the cable exit.
+const MG = {L:22.8, W:12.2, H:22.7, off:5.9, tabL:32.5, tabT:2.5, tabTop:4.3, tip:4.6};
+function mg90s(parent, {pos, shaft, long, name, horn = 'single', hornAngle = 0}){
+  const g = mechGroup(parent, pos); orient(g, long, shaft);
+  const nm = `${name} — MG90S (เฟืองโลหะ, 22.8×12.2×28.5 มม.)`, cx = MG.L/2 - MG.off;
+  rbox(g, [MG.L, MG.H, MG.W], [cx, -MG.H/2, 0], M.servo, nm, 1.2, 58);
+  rbox(g, [MG.tabL, MG.tabT, MG.W], [cx, -MG.tabTop - MG.tabT/2, 0], M.servo, nm, 0.6, 58);
+  for (const k of [-1, 1]) cyl(g, 1.0, MG.tabT + 0.3, [cx + k*14.1, -MG.tabTop - MG.tabT/2, 0], M.hole);
+  cyl(g, 5.9, 1.6, [0, 0.8, 0], M.servoTop, 'y', nm, 28);
+  cyl(g, 3.0, 1.0, [8.6, 0.5, 0], M.servoTop, 'y', nm);
+  cyl(g, 2.4, 3.0, [0, 3.1, 0], M.spline, 'y', `เฟืองเพลา spline ทองเหลืองของ ${name} (ฮอร์นเสียบล็อกฟันกับเพลานี้)`);
+  mesh(g, new THREE.PlaneGeometry(13, 7), M.label, [cx + 1.5, -14, MG.W/2 + 0.05]);
+  rbox(g, [2.6, 3.4, 4.2], [MG.L - MG.off + 1.0, -19.4, 0], M.servo, nm, 0.5);
+  const exit = anchor(g, MG.L - MG.off + 2.4, -19.4, 0), exit2 = anchor(g, MG.L - MG.off + 6, -19.4, 0);
+  const pivot = group(parent, pos); pivot.position.addScaledVector(shaft.clone().normalize(), MG.tip);
+  const hg = group(pivot); orient(hg, long, shaft); mech.push(hg);
+  const hn = `ฮอร์นของ ${name}: เสียบ spline แล้วขันสกรูกลาง ชิ้นที่ขยับขันสกรูเข้ารูฮอร์น`;
+  cyl(hg, 3.4, 3.6, [0, -1.0, 0], M.horn, 'y', hn);
+  const arms = horn === 'cross' ? [0, Math.PI/2, Math.PI, Math.PI*1.5] : horn === 'double' ? [0, Math.PI] : [0];
+  for (const a0 of arms){ const a = a0 + hornAngle, c = Math.cos(a), s = Math.sin(a);
+    const arm = mesh(hg, new THREE.BoxGeometry(15, 1.6, 4.4), M.horn, [c*7.5, 0.8, -s*7.5], hn); arm.rotation.y = a;
+    for (const d of [4.5, 8, 11.5]) cyl(hg, 0.55, 1.8, [c*d, 0.8, -s*d], M.hole, 'y'); }
+  cyl(hg, 1.6, 0.8, [0, 1.9, 0], M.screw, 'y');
+  return {g, pivot, hg, exit, exit2};
+}
+function screwsOnHorn(hg, a, ds, h){ for (const d of ds) cyl(hg, 1.1, 0.9, [Math.cos(a)*d, h, -Math.sin(a)*d], M.screw, 'y'); }
+
+// ---------------- skeleton ----------------
+// root -> rock (whole robot rocks on the outer edge of the standing foot) -> pelvis (2 hip servos + waist servo)
+//      -> waist pivot (waist servo horn) -> body (torso, head, arms: the mass that shifts sideways)
+const HIP_Y = 46, LEG = 34, WAIST_Y = 67, WAIST_Z = 13.6;
+const root = group(scene);
+const pitchP = group(root);                    // fore-aft rocking about the heel or toe line (push simulation)
+const rock = group(pitchP);                    // side rocking about the outer edge of one foot
+const leanG = group(rock, [0, HIP_Y, 0]);      // both hip servos lean the whole upper robot relative to the legs
+const pelvis = group(leanG, [0, -HIP_Y, 0]);
+const pelvisMech = mechGroup(pelvis);
+
+// ---- pelvis: plate, waist servo (shaft forward), rear pin post
+rbox(pelvisMech, [62, 3, 42], [0, 59, -2], M.frame, 'แผ่นสะโพก (พิมพ์ 3D) 62×42 มม.: ยึด servo สะโพก 2 ตัว + servo เอว', 1.2);
+const waistS = mg90s(pelvis, {pos:[0, WAIST_Y, 9], shaft:V(0,0,1), long:V(1,0,0), name:'servo เอียงตัวที่เอว', horn:'double', hornAngle:Math.PI/2});
+for (const x of [-9.4, 20.4]){ rbox(pelvisMech, [5, 12.5, 2.2], [x, 66.75, 1.1], M.frame, 'เสายึดแท็บ servo เอว (พิมพ์ 3D)', 0.5);
+  cyl(pelvisMech, 1.1, 0.9, [x, 67, 5.1], M.screw, 'z'); }
+rbox(pelvisMech, [8, 10.5, 3], [0, 65.75, -17], M.frame, 'เสาหลังพร้อมเดือย: รับน้ำหนักลำตัวฝั่งตรงข้ามฮอร์น (แกนเดียวกับ servo เอว)', 0.8);
+cyl(pelvisMech, 1.5, 5, [0, WAIST_Y, -20.5], M.screw, 'z');
+const waist = waistS.pivot;                                       // at (0, 67, 13.6)
+const body = group(waist, [0, -WAIST_Y, -WAIST_Z]);               // torso coordinates = robot coordinates at rest
+const bodyMech = mechGroup(body);
+
+// ---- torso yoke: front plate screwed to the waist horn, rear plate on the pin
+rbox(bodyMech, [12, 13, 2], [0, 69.5, 16.6], M.frame, 'แผ่นยึดลำตัว (yoke หน้า) ขันกับฮอร์น servo เอว', 0.6);
+screwsOnHorn(waistS.hg, Math.PI/2, [8], 3.0); screwsOnHorn(waistS.hg, -Math.PI/2, [8], 3.0);
+rbox(bodyMech, [12, 13, 2], [0, 69.5, -20.5], M.frame, 'แผ่นยึดลำตัว (yoke หลัง) หมุนรอบเดือย', 0.6);
+for (const z of [16.6, -20.5]) rbox(bodyMech, [12, 2, 8], [0, 75.5, z - Math.sign(z)*3], M.frame, 'yoke', 0.5);
+
+// ---- chest shell (inner 70 x 36 x 56 mm) and floor
+const chest = mesh(bodyMech, new RoundedBoxGeometry(74, 40, 60, 4, 12), M.frameGhost, [0, 94, 0], 'เปลือกหน้าอก (พิมพ์ 3D) ภายนอก 74×40×60 มม.');
+chest.castShadow = false;
+rbox(bodyMech, [70, 2, 56], [0, 75, 0], M.frame, 'พื้นหน้าอก (พิมพ์ 3D): ยึดกับ yoke เอว', 1);
+
+// ---- neck (head-turn) servo standing in the top of the chest, on two short shelves
+const neckS = mg90s(body, {pos:[0, 111, 0], shaft:V(0,1,0), long:V(0,0,1), name:'servo หันหัว', horn:'cross'});
+for (const z of [-9.2, 20.2]){ rbox(bodyMech, [26, 2.5, 5.6], [0, 102.95, z], M.frame, 'ชั้นยึด servo หันหัว (พิมพ์ 3D)', 0.6);
+  for (const x of [-12, 12]) rbox(bodyMech, [2.5, 25.5, 2.5], [x, 89, z], M.frame, 'เสาชั้นยึด', 0.4); }
+for (const z of [-8.6, 19.6]) cyl(bodyMech, 1.1, 0.9, [0, 107.2, z], M.screw, 'y');
+
+// ---- battery (2S LiPo) on a cradle at the back: it is part of the mass the waist servo swings
+rbox(bodyMech, [58, 0.8, 16], [0, 81.6, -20.5], M.frame, 'ชั้นวางแบต (พิมพ์ 3D)', 0.3);
+const bat = rbox(bodyMech, [57, 31, 15], [0, 97.5, -20.5], M.battery, 'แบต LiPo 2S 7.4V — ช่องแบตกว้าง 57×31×15 มม. (ต้องหาแบตที่ขนาดไม่เกินนี้)', 3, 360);
+mesh(bodyMech, new THREE.PlaneGeometry(36, 14), M.label, [0, 97.5, -12.95]);
+rbox(bodyMech, [5, 5, 9], [26.5, 107, -20.5], M.header, 'ปลั๊ก balance JST-XH 3 ขา', 0.5);
+rbox(bodyMech, [12, 6, 6.5], [16, 100, -26.7], M.header, 'สวิตช์เปิด/ปิด SS12D06 (ติดผนังหลัง, ก้านโผล่ออกนอกขน)', 0.6, 9);
+cyl(bodyMech, 1.2, 4, [16, 100, -31.5], M.shield, 'z');
+
+// ---- ESP32-S3-DevKitC-1 (62.74 x 25.4 mm, Espressif drawing) facing forward at the front of the chest
+const espG = mechGroup(body, [0, 89.7, 25.5]);
+rbox(espG, [62.74, 25.4, 1.6], [0, 0, 0], M.pcbBlack, 'ESP32-S3-DevKitC-1 N16R8 (62.74×25.4 มม.) — สมองหลัก ขับ servo 7 ตัว + จอ 2 จอ', 0.4, 230);
+rbox(espG, [17.6, 18, 2.4], [14.7, 0, 2.0], M.shield, 'โมดูล ESP32-S3-WROOM-1 (ฝาโลหะ)', 0.3);
+rbox(espG, [7.9, 18, 0.8], [27.4, 0, 1.2], M.pcbBlack, 'เสาอากาศบนโมดูล (ห้ามมีโลหะ/servo บัง)', 0.2);
+for (const y of [-6.3, 6.3]) rbox(espG, [7.3, 8.9, 3.2], [-28, y, 2.4], M.shield, 'ช่อง USB-C', 0.8);
+rbox(espG, [5, 5, 1.2], [-15, 0, 1.4], M.chip, 'ชิป USB-UART', 0.2);
+rbox(espG, [3, 3, 1.2], [-6, 7, 1.4], M.chip, 'LDO 3.3V', 0.2);
+for (const [x, y] of [[-20, -8.5], [-20, 8.5]]) rbox(espG, [4, 3, 1.8], [x, y, 1.7], M.horn, 'ปุ่ม BOOT / RESET', 0.4);
+for (const row of [-1, 1]) for (let k = 0; k < 22; k++) cyl(espG, 0.75, 1.8, [-26.67 + k*2.54, row*11.43, 0], M.gold, 'z', null, 10);
+const espPin = (row, k) => anchor(espG, -26.67 + k*2.54, row*11.43, -1.2);   // wires are soldered in from the back
+
+// ---- IMU (GY-521 / MPU6050) on the chest floor, near the centre of mass
+const imuG = mechGroup(body, [0, 77.6, 12]);
+rbox(imuG, [21, 1.6, 16], [0, 0, 0], M.pcbBlue, 'IMU MPU6050 (GY-521) ใกล้จุดศูนย์ถ่วง: ให้ AI/ตัวควบคุมรู้มุมเอียงและจังหวะโยก', 0.3, 95);
+rbox(imuG, [4, 1, 4], [0, 1.2, 0], M.chip, 'MPU6050', 0.2);
+for (let k = 0; k < 8; k++) cyl(imuG, 0.55, 2, [-8.9 + k*2.54, 0, 6.6], M.gold, 'y', null, 8);
+
+// ---- servo hubs: perfboard on each side wall, 6 V rail + 3-pin headers; servo JR plugs push on from inside
+const hubs = {};
+for (const s of [-1, 1]){
+  const hg = mechGroup(body, [s*33.2, 80.5, 5]);
+  rbox(hg, [1.6, 9, 34], [0, 0, 0], M.perf, `แผงกระจายไฟ servo ${s<0?'ขวา':'ซ้าย'} (แผ่นปริ้นอเนกประสงค์ + ขา header) — 6V จาก XL4015`, 0.2);
+  const plugs = [];
+  for (let k = 0; k < 4; k++){ const z = -11.2 + k*7.62;
+    rbox(hg, [2.5, 2.5, 7.6], [-s*2.05, 0, z], M.header, 'ขา header 3 ขา (GND / 6V / สัญญาณ)', 0.2);
+    rbox(hg, [10, 2.6, 7.6], [-s*8.3, 0, z], M.header, 'ปลั๊ก JR ของสาย servo (น้ำตาล=GND, แดง=6V, ส้ม=สัญญาณ)', 0.4);
+    plugs.push(anchor(hg, -s*13.6, 0, z)); }
+  rbox(hg, [3, 5, 6], [-s*2.3, 0, -15], M.terminal, 'ขั้วรับไฟ 6V', 0.4);
+  hubs[s] = {g:hg, plugs, pwr:anchor(hg, -s*4, 0, -16.5), sig:anchor(hg, -s*2, 3.5, 17.5)};
+}
+
+// ---- heart LED (WS2812B on a tiny round PCB behind the frosted heart)
+const ledG = mechGroup(body, [0, 91, 30.2]);
+cyl(ledG, 5, 1.2, [0, 0, 0], M.pcbBlack, 'z', 'LED WS2812B (หัวใจเรืองแสง)'); ledG.children[0].userData.price = 8;
+rbox(ledG, [5, 5, 1.4], [0, 0, 1.2], M.horn, 'WS2812B', 0.3);
+
+// ---- XL4015 (servo 6 V) hanging behind the hips, MP1584 (logic 5 V) in front
+const xlG = mechGroup(pelvis, [0, 43, -18.5]);
+rbox(xlG, [51, 26, 1.6], [0, 0, 0], M.pcbBlue, 'XL4015 buck 5A → 6V สำหรับ servo ทั้ง 7 ตัว', 0.4, 45);
+rbox(xlG, [12, 12, 7], [-4, 2, -4.3], M.inductor, 'ขดลวด (inductor) ของ XL4015', 1.5);
+for (const x of [8, 14]) cyl(xlG, 3.2, 10, [x, -5, -5.8], M.capBlue, 'z', 'ตัวเก็บประจุ', 18);
+rbox(xlG, [7, 7, 3], [4, 7, -2.3], M.chip, 'XL4015E1', 0.3);
+for (const x of [-21, 21]) rbox(xlG, [7.5, 10, 8.5], [x, 0, -5], M.terminal, x > 0 ? 'ขั้ว IN (จากแบต)' : 'ขั้ว OUT 6V', 0.6);
+rbox(pelvisMech, [40, 3, 6], [0, 56.4, -19.3], M.frame, 'ขาแขวน XL4015 (พิมพ์ 3D)', 0.5);
+const xlIn = anchor(xlG, 21, 3, -9.5), xlInB = anchor(xlG, 21, -3, -9.5), xlOut = anchor(xlG, -21, 3, -9.5), xlOutB = anchor(xlG, -21, -3, -9.5);
+const mpG = mechGroup(pelvis, [0, 49, 18.6]);
+rbox(mpG, [22, 17, 1.6], [0, 0, 0], M.pcbBlue, 'MP1584 buck → 5V สำหรับ ESP32 + จอ', 0.3, 25);
+rbox(mpG, [5, 5, 3], [-2, 1, 2.3], M.inductor, 'ขดลวด', 0.6);
+rbox(mpG, [3, 3, 1], [5, -3, 1.3], M.chip, 'MP1584', 0.2);
+rbox(pelvisMech, [24, 3, 4], [0, 56.4, 18], M.frame, 'ขาแขวน MP1584 (พิมพ์ 3D)', 0.5);
+const mpIn = anchor(mpG, 9.5, 3, 1.4), mpInB = anchor(mpG, 9.5, -3, 1.4), mpOut = anchor(mpG, -9.5, 3, 1.4), mpOutB = anchor(mpG, -9.5, -3, 1.4);
+
+// heart
+const heartShape = new THREE.Shape();
+heartShape.moveTo(0, -5); heartShape.bezierCurveTo(-1, -3, -7, 0, -7, 3.5); heartShape.bezierCurveTo(-7, 7, -3, 8, 0, 5);
+heartShape.bezierCurveTo(3, 8, 7, 7, 7, 3.5); heartShape.bezierCurveTo(7, 0, 1, -3, 0, -5);
+const heartMat = new THREE.MeshStandardMaterial({color:0xffb057, emissive:0xff9a3c, emissiveIntensity:2.2, roughness:.4, toneMapped:false});
+const heart = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape, {depth:2.5, bevelEnabled:true, bevelSize:1, bevelThickness:1, bevelSegments:3}), heartMat);
+heart.position.set(0, 91, 37.5); heart.rotation.x = -0.18; body.add(heart);
+const heartLight = new THREE.PointLight(0xffa04a, 500, 70, 2); heartLight.position.set(0, 91, 46); body.add(heartLight);
+
+// body fur (pear, skirt) — long fur
+{
+  const g = new THREE.SphereGeometry(1, 64, 44); const a = g.attributes.position;
+  for (let i=0;i<a.count;i++){ const y = a.getY(i); const k = 1 + 0.22*(0.3 - y); a.setX(i, a.getX(i)*k*44); a.setZ(i, a.getZ(i)*k*39); a.setY(i, y*40); }
+  g.computeVertexNormals(); g.translate(0, 80, 0);
+  const furBody = new THREE.Group(); body.add(furBody);
+  addFur(furBody, g, {col:bodyCol, mask:bodyMask, len:13, grav:6, rep:new THREE.Vector2(26, 13), layers:38, lift:0.45, messy:0.45});
+  addClumps(furBody, 0, () => { const r = onEllipsoid(44, 40, 39); if (r.v.y < -0.75) return null;
+      if (r.n.z > 0.75 && Math.abs(r.p.y - 11) < 12) return null; const k = 1 + 0.22*(0.3 - r.p.y/40);
+      r.p.x *= k; r.p.z *= k; r.p.y += 80; r.p.addScaledVector(r.n, -1); r.w = 0.9 + Math.random()*1.0; r.len = 6 + Math.random()*6; r.droop = -0.7; return r; },
+    (r, c) => { const lowFront = r.n.z > 0.3 && r.p.y < 66; if (lowFront && Math.random() < .55) c.setHSL(Math.random() < .5 ? 0.54 : 0.86, 0.45, 0.32 + Math.random()*0.12); else darkC(c); });
+  // tail pom
+  const tail = new THREE.Group(); tail.position.set(0, 60, -40); body.add(tail);
+  const tg = new THREE.SphereGeometry(10, 32, 24);
+  addFur(tail, tg, {col:tailCol, len:7, grav:1.5, rep:new THREE.Vector2(10, 5), layers:16});
+}
+
+// ---------------- head ----------------
+// neck servo horn -> neck plate (carries the nod servo) -> nod servo horn -> head yoke -> head
+const neck = neckS.pivot;                                          // (0, 115.6, 0), turns about y
+const neckMech = mechGroup(neck);
+rbox(neckMech, [34, 2, 48], [-2, 2.6, -4], M.frame, 'แผ่นคอ (พิมพ์ 3D) ขันกับฮอร์นกากบาทของ servo หันหัว', 1);
+screwsOnHorn(neckS.hg, 0, [8], 3.6); screwsOnHorn(neckS.hg, Math.PI, [8], 3.6);
+const nodS = mg90s(neck, {pos:[8.5, 10, 0], shaft:V(1,0,0), long:V(0,0,-1), name:'servo ก้มเงยหัว', horn:'double', hornAngle:Math.PI/2});
+for (const z of [8.9, -19.9]){ rbox(neckMech, [2.5, 10.5, 4], [1.6, 8.6, z], M.frame, 'หูยึดแท็บ servo ก้มเงย (พิมพ์ 3D)', 0.4);
+  cyl(neckMech, 1.1, 0.9, [3.4, 10, z], M.screw, 'x'); }
+rbox(neckMech, [3, 10.5, 8], [-17.5, 8.6, 0], M.frame, 'หูรับเดือยฝั่งซ้ายของหัว (แกนเดียวกับ servo ก้มเงย)', 0.5);
+cyl(neckMech, 1.5, 5, [-20, 10, 0], M.screw, 'x');
+const nod = nodS.pivot;                                            // (13.1, 10, 0) in the neck plate frame
+const nodMech = mechGroup(nod);
+rbox(nodMech, [2, 20, 12], [2.6, 5, 0], M.frame, 'yoke หัวฝั่งขวา: ขันกับฮอร์น servo ก้มเงย', 0.5);
+screwsOnHorn(nodS.hg, Math.PI/2, [8], 2.9); screwsOnHorn(nodS.hg, -Math.PI/2, [8], 2.9);
+rbox(nodMech, [2, 20, 12], [-29.8, 5, 0], M.frame, 'yoke หัวฝั่งซ้าย: หมุนรอบเดือย', 0.5);
+rbox(nodMech, [34.4, 2, 28], [-13.6, 16, 0], M.frame, 'ฐานหัว (พิมพ์ 3D)', 0.8);
+const head = group(nod, [-13.1, 18.4, 0]);                       // head centre at y = 144
+const headMech = mechGroup(head);
+rbox(headMech, [84, 2, 2], [0, -8, 24], M.frame, 'คานยึดจอตา', 0.6);
+rbox(headMech, [6, 2, 26], [0, -8, 12], M.frame, 'แขนยึดคานจอตา', 0.6);
+const HX = 57, HY = 43, HZ = 47;   // rounder, fuller head (no flat face)
+{
+  const g = new THREE.SphereGeometry(1, 80, 56); const a = g.attributes.position;
+  for (let i=0;i<a.count;i++){ let z = a.getZ(i); if (z > 0.93) z = 0.93 + (z-0.93)*0.5; a.setXYZ(i, a.getX(i)*HX, a.getY(i)*HY, z*HZ); }
+  g.computeVertexNormals();
+  const ghost = new THREE.Mesh(g, M.frameGhost); head.add(ghost); mech.push(ghost); ghost.userData.name = 'โครงหัว (พิมพ์ 3D)';
+  addFur(head, g, {col:headCol, mask:headMask, len:18, grav:5, rep:new THREE.Vector2(30, 15), layers:44, lift:0.62, messy:0.95});
+  // smooth dark face skin, following the head's curve
+  const fg = new THREE.SphereGeometry(1, 64, 40, Math.PI/2 - 0.72, 1.44, Math.PI*0.37, Math.PI*0.31);
+  const fa = fg.attributes.position;
+  for (let i=0;i<fa.count;i++){ let z = fa.getZ(i); if (z > 0.93) z = 0.93 + (z-0.93)*0.5; fa.setXYZ(i, fa.getX(i)*HX*1.006, fa.getY(i)*HY*1.006, z*HZ*1.006); }
+  fg.computeVertexNormals();
+  const face = new THREE.Mesh(fg, M.face); head.add(face); furLayers.push(face);
+  // fluffy tufts (violet on its left, cyan on its right) for a softer, bear-like silhouette
+  for (const s of [-1, 1]){
+    for (const [x, y, z, rz, sx, sy, sz] of [[44, 20, 4, -0.95, 11, 22, 12], [36, 34, -10, -0.55, 10, 17, 11]]){
+      const tuft = new THREE.Group(); tuft.position.set(x*s, y, z); tuft.rotation.z = rz*s; tuft.rotation.x = 0.25; head.add(tuft);
+      const tg = new THREE.SphereGeometry(1, 36, 24); tg.scale(sx, sy, sz); tg.computeVertexNormals();
+      addFur(tuft, tg, {col: s > 0 ? tuftViolet : tuftCyan, len:13, grav:3, rep:new THREE.Vector2(12, 8), layers:30, lift:0.55, messy:0.9});
+    }
+  }
+  for (const [x, y, z, rx, rz, c] of [[-10, 40, 6, -0.25, 0.35, 0], [8, 42, -4, -0.45, -0.2, 1], [22, 37, 4, -0.2, -0.6, 1], [-24, 34, -6, -0.3, 0.7, 2], [2, 36, -20, -0.9, 0.1, 0]]){
+    const tuft = new THREE.Group(); tuft.position.set(x, y, z); tuft.rotation.set(rx, 0, rz); head.add(tuft);
+    const tg = new THREE.SphereGeometry(1, 30, 20); tg.scale(9, 15, 9); tg.computeVertexNormals();
+    addFur(tuft, tg, {col: [headCol, tuftViolet, tuftCyan][c], len:12, grav:2, rep:new THREE.Vector2(10, 7), layers:28, lift:0.6, messy:1.0});
+  }
+  // a few soft wisps (not spikes), mostly on the crown and the back
+  addClumps(head, 0, () => { const r = onEllipsoid(HX, HY, HZ);
+      if (r.n.z > 0.35 && r.p.y < 26) return null;
+      r.p.addScaledVector(r.n, -2.5);
+      r.w = 0.9 + Math.random()*0.8; r.len = 7 + Math.max(0, r.v.y)*8 + Math.random()*6; r.droop = r.v.y > 0.6 ? -0.1 : -0.7; return r; },
+    (r, c) => { const left = r.v.x > 0.3, right = r.v.x < -0.3, upper = r.v.y > 0.1;
+      if (upper && left && Math.random() < .5) c.setHSL(0.77, 0.5, 0.30 + Math.random()*0.12);
+      else if (upper && right && Math.random() < .45) c.setHSL(0.57, 0.55, 0.34 + Math.random()*0.12);
+      else darkC(c); });
+}
+// eyes: 1.28" round screens shown as glossy, slightly domed eyes set into the curved face
+const eyeCanvases = [];
+const eyeTex = [];
+const eyeMeshes = [];
+const eyeHdr = [];
+function domeCap(R, cap, rr){ // spherical cap facing +z, rim at z = 0, planar UVs for the screen image
+  const g = new THREE.SphereGeometry(R, 48, 20, 0, Math.PI*2, 0, cap); g.rotateX(Math.PI/2); g.translate(0, 0, -R*Math.cos(cap));
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i=0;i<p.count;i++) uv.setXY(i, p.getX(i)/(2*rr) + 0.5, p.getY(i)/(2*rr) + 0.5);
+  return g;
+}
+for (const s of [-1, 1]){
+  const c = document.createElement('canvas'); c.width = c.height = 256; eyeCanvases.push(c);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; eyeTex.push(t);
+  const ex = 21*s, ey = -4, ez = HZ*Math.sqrt(1 - (ex/HX)**2 - (ey/HY)**2);
+  const n = new THREE.Vector3(ex/(HX*HX), ey/(HY*HY), ez/(HZ*HZ)).normalize();
+  const e = new THREE.Group(); e.position.set(ex, ey, ez).addScaledVector(n, -2.2);
+  e.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); head.add(e);
+  const R = 27, cap = 0.66, rr = R*Math.sin(cap);
+  const scr = new THREE.Mesh(domeCap(R, cap, rr), new THREE.MeshBasicMaterial({map:t, toneMapped:false}));
+  e.add(scr); eyeMeshes.push(scr);
+  const glass = new THREE.Mesh(domeCap(R + 0.8, cap + 0.02, rr), new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:.03, transparent:true, opacity:.05, clearcoat:1, envMapIntensity:0.45, depthWrite:false}));
+  glass.position.z = 0.3; e.add(glass);
+  const rimM = new THREE.Mesh(new THREE.TorusGeometry(rr + 0.3, 0.45, 12, 64), M.face); e.add(rimM); eyeMeshes.push(glass, rimM);
+  // GC9A01 module behind the dome: round panel on a blue PCB, 7-pin header at the bottom
+  { const em = mechGroup(e);
+    cyl(em, 18, 1.6, [0, 0, -4.2], M.pcbBlue, 'z', `จอตา GC9A01 1.28" 240×240 (${s<0?'ขวา':'ซ้าย'})`, 40).userData.price = 120;
+    rbox(em, [14, 8, 1.6], [0, -19, -4.2], M.pcbBlue, `จอตา GC9A01 (${s<0?'ขวา':'ซ้าย'})`, 0.4);
+    cyl(em, 16.5, 0.8, [0, 0, -3.0], M.glass, 'z', 'แผงจอ IPS', 40);
+    for (let k = 0; k < 7; k++) cyl(em, 0.4, 5, [-7.6 + k*2.54, -20, -6.6], M.gold, 'z', null, 6);
+    rbox(em, [18, 2.6, 2.4], [0, -20, -6.2], M.header, 'ขา header 7 ขา (VCC GND SCL SDA DC CS RST)', 0.3);
+    beam(em, [0, -14, -6], [0, -14, -14], 3, 6, M.frame, 'ตัวยึดจอ');
+    eyeHdr.push(anchor(e, 0, -20, -9.5)); }
+
+  // blush
+  for (const k of [0, 1, 2]){
+    const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.9, 4, 4, 8), new THREE.MeshBasicMaterial({color:0xff86b6, toneMapped:false}));
+    b.position.set(s*(10.5 + k*3.3), -17, 1.2); b.rotation.z = s*0.5; e.add(b);
+  }
+}
+// touch sensor on top of head (x-ray only)
+// touch sensor on top of the head (under the fur)
+const touchG = mechGroup(head, [0, 30, 0]);
+rbox(touchG, [15, 1.6, 11], [0, 0, 0], M.pcbBlue, 'Touch TTP223 (ใต้ขนบนหัว ลูบหัวแล้วตอบสนอง)', 0.3, 25);
+cyl(touchG, 4, 0.4, [0, 1, 0], M.shield, 'y', 'แผ่นสัมผัส');
+rbox(headMech, [6, 26, 3], [0, 16, -2], M.frame, 'เสายึด touch sensor', 0.5);
+
+// eye drawing
+function drawEye(c, mode, side, t){
+  const g = c.getContext('2d'), W = 256, C = 128;
+  g.clearRect(0,0,W,W); g.fillStyle = '#05040a'; g.beginPath(); g.arc(C,C,C,0,Math.PI*2); g.fill();
+  const star = (x, y, r, col) => { g.fillStyle = col; g.beginPath();
+    for (let i=0;i<8;i++){ const a = i*Math.PI/4 - Math.PI/2, rr = i%2 ? r*0.28 : r; g.lineTo(x + Math.cos(a)*rr, y + Math.sin(a)*rr); } g.closePath(); g.fill(); };
+  if (mode === 'normal' || mode === 'curious'){
+    const gr = g.createRadialGradient(C, C + 6, 6, C, C, 120);
+    gr.addColorStop(0,'#0b1450'); gr.addColorStop(.38,'#23318f'); gr.addColorStop(.62,'#7a3cc9'); gr.addColorStop(.8,'#ff8fcf'); gr.addColorStop(.92,'#c9f3ff'); gr.addColorStop(1,'#7fb7ff');
+    g.fillStyle = gr; g.beginPath(); g.arc(C, C, 116, 0, Math.PI*2); g.fill();
+    const low = g.createLinearGradient(0, C+20, 0, W); low.addColorStop(0,'rgba(80,200,255,0)'); low.addColorStop(1,'rgba(90,210,255,.8)');
+    g.fillStyle = low; g.beginPath(); g.arc(C, C, 116, 0, Math.PI*2); g.fill();
+    for (let i=0;i<70;i++){ g.fillStyle = `rgba(255,255,255,${Math.random()*0.7})`; g.fillRect(C + (Math.random()-.5)*190, C + (Math.random()-.5)*190, 1.6, 1.6); }
+    star(C + (mode==='curious' ? 18*side : 0), C - 6, 66, '#ffffff'); star(C + (mode==='curious' ? 18*side : 0), C - 6, 30, '#e8f6ff');
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.ellipse(C - 50, C - 52, 17, 13, -0.6, 0, Math.PI*2); g.fill();
+    g.beginPath(); g.arc(C + 46, C + 50, 6, 0, Math.PI*2); g.fill();
+  } else if (mode === 'happy'){
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.arc(C, C + 28, 54, Math.PI*1.15, Math.PI*1.85); g.stroke();
+  } else if (mode === 'closed'){
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 12; g.lineCap = 'round'; g.beginPath(); g.arc(C, C - 40, 60, Math.PI*0.2, Math.PI*0.8); g.stroke();
+  } else if (mode === 'love'){
+    g.fillStyle = '#ff5fae'; g.beginPath(); g.moveTo(C, C + 52);
+    g.bezierCurveTo(C - 70, C, C - 60, C - 62, C, C - 30); g.bezierCurveTo(C + 60, C - 62, C + 70, C, C, C + 52); g.fill();
+  } else if (mode === 'excited'){
+    star(C, C, 92, '#ffffff'); star(C, C, 60, '#fff6c9');
+  } else if (mode === 'sleepy'){
+    const gr = g.createRadialGradient(C, C + 30, 8, C, C + 20, 112); gr.addColorStop(0,'#1b2a6b'); gr.addColorStop(.6,'#6a3bb5'); gr.addColorStop(1,'#2b1450');
+    g.fillStyle = gr; g.beginPath(); g.arc(C, C, 116, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#05040a'; g.fillRect(0, 0, W, C + 16);
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(C - 92, C + 16); g.quadraticCurveTo(C, C + 34, C + 92, C + 16); g.stroke();
+    star(C, C + 58, 18, 'rgba(255,255,255,.75)');
+  } else if (mode === 'surprised'){
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 10; g.beginPath(); g.arc(C, C, 94, 0, Math.PI*2); g.stroke();
+    const gr = g.createRadialGradient(C, C, 4, C, C, 46); gr.addColorStop(0,'#bfe8ff'); gr.addColorStop(1,'#3b2a8f');
+    g.fillStyle = gr; g.beginPath(); g.arc(C, C, 44, 0, Math.PI*2); g.fill(); star(C, C, 30, '#ffffff');
+  } else if (mode === 'comfort'){
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 13; g.lineCap = 'round'; g.beginPath(); g.arc(C, C - 34, 64, Math.PI*0.22, Math.PI*0.78); g.stroke();
+    g.strokeStyle = '#ff86b6'; g.lineWidth = 7; for (const k of [-1, 0, 1]){ g.beginPath(); g.moveTo(C + k*26 - 8, C + 72); g.lineTo(C + k*26 + 8, C + 56); g.stroke(); }
+  } else if (mode === 'dizzy'){
+    g.strokeStyle = '#eef4ff'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath();
+    for (let a = 0; a < 6*Math.PI; a += 0.08){ const r = 6 + a*5.2; g.lineTo(C + Math.cos(a*side)*r, C + Math.sin(a*side)*r); } g.stroke();
+  }
+  // glass highlight ring
+  const rg = g.createRadialGradient(C, C, 121, C, C, 128); rg.addColorStop(0,'rgba(0,0,0,0)'); rg.addColorStop(1,'rgba(0,0,0,.9)');
+  g.fillStyle = rg; g.beginPath(); g.arc(C, C, C, 0, Math.PI*2); g.fill();
+}
+let eyeMode = '', blinkUntil = 0, nextBlink = 2;
+function setEyes(mode){
+  if (mode === eyeMode) return; eyeMode = mode;
+  [-1, 1].forEach((s, i) => { drawEye(eyeCanvases[i], (mode === 'wink' && s === 1) ? 'happy' : (mode === 'wink' ? 'normal' : mode), s); eyeTex[i].needsUpdate = true; });
+}
+
+// ---------------- arms ----------------
+const shoulders = [], armSv = {};
+for (const s of [-1, 1]){
+  const side = s < 0 ? 'ขวา' : 'ซ้าย';
+  const armS = mg90s(body, {pos:[s*34, 100, 0], shaft:V(s,0,0), long:V(0,-1,0), name:`servo แขน${side}`, horn:'single'});
+  for (const y of [80.4, 108.6]){ rbox(bodyMech, [5.3, 6, 8], [s*32.35, y, 0], M.frame, 'ปุ่มยึดแท็บ servo แขนกับผนังอก', 0.6);
+    cyl(bodyMech, 1.1, 0.9, [s*26.8, y, 0], M.screw, 'x'); }
+  const sh = armS.pivot; shoulders.push(sh); armSv[s] = armS;                        // (±38.6, 100, 0), turns about x
+  const armHub = mechGroup(sh);
+  cyl(armHub, 6, 2, [s*2.6, -4, 0], M.frame, 'x', `ดุมแขน${side} (พิมพ์ 3D) ขันกับฮอร์น`);
+  screwsOnHorn(armS.hg, 0, [4.5, 8], 3.0);
+  rbox(armHub, [4, 10, 8], [s*4.4, -6, 2], M.frame, 'ข้อต่อดุม→แกนแขน', 0.8);
+  const arm = new THREE.Group(); arm.position.set(s*6.4, 0, 4); arm.rotation.z = 0.42*s; arm.rotation.x = -0.15; sh.add(arm);
+  const ag = new THREE.CapsuleGeometry(11, 26, 10, 24); ag.translate(0, -18, 0);
+  const frameArm = new THREE.Mesh(new THREE.CapsuleGeometry(6, 24, 6, 12), M.frame); frameArm.position.y = -18; arm.add(frameArm); mech.push(frameArm);
+  frameArm.userData.name = `แขน (พิมพ์ 3D) ${s<0?'ขวา':'ซ้าย'} ยาว 47 มม.`;
+  addFur(arm, ag, {col:armCol, len:10, grav:3, rep:new THREE.Vector2(12, 8), layers:26, lift:0.5, messy:0.5});
+  addClumps(arm, 0, () => { const v = new THREE.Vector3(Math.random()*2-1, 0, Math.random()*2-1).normalize(); const y = -6 - Math.random()*30;
+      const p = new THREE.Vector3(v.x*10, y, v.z*10); return {p, n: v.clone().setY(-0.2).normalize(), w:0.8 + Math.random()*0.7, len:5 + Math.random()*5, droop:-0.6}; },
+    (r, c) => (s > 0 && Math.random() < .25) ? c.setHSL(0.76, 0.5, 0.4) : darkC(c));
+}
+
+// ---------------- legs (rigid: no knee, no ankle, no hip roll) ----------------
+// hip servos hang under the pelvis plate (staggered front/back so both fit), shaft pointing out; each leg is one
+// printed part screwed to its horn, with a dog-leg so both feet line up under the body.
+const legs = [];
+const bootMeshes = [];
+for (const s of [-1, 1]){
+  const name = s < 0 ? 'ขวา' : 'ซ้าย', zs = s > 0 ? 7.5 : -7.5;
+  const hipS = mg90s(pelvis, {pos:[s*17.3, HIP_Y, zs], shaft:V(s,0,0), long:V(0,-1,0), name:`servo สะโพก${name}`, horn:'single'});
+  // hanger with a window for the case; the tab screws onto it
+  for (const [y, h] of [[54.7, 5.6], [26.6, 5]]) rbox(pelvisMech, [2.4, h, 18], [s*9.3, y, zs], M.frame, `ขาแขวน servo สะโพก${name} (พิมพ์ 3D)`, 0.4);
+  for (const dz of [-7.6, 7.6]) rbox(pelvisMech, [2.4, 33, 3], [s*9.3, 40.6, zs + dz], M.frame, `ขาแขวน servo สะโพก${name}`, 0.4);
+  for (const y of [54.6, 26.4]) cyl(pelvisMech, 1.1, 0.9, [s*13.4, y, zs], M.screw, 'x');
+  const hip = hipS.pivot;                                            // (±21.9, 46, zs), turns about x
+  const legMech = mechGroup(hip);
+  rbox(legMech, [2.4, 24, 12], [s*2.8, -6, 0], M.frame, `ขาชิ้นเดียว${name} (พิมพ์ 3D) ขันเข้ารูฮอร์น 2 ตัว`, 1);
+  screwsOnHorn(hipS.hg, 0, [4.5, 11.5], 3.4);
+  beam(legMech, [s*2.8, -16, 0], [s*2.8, -LEG + 7, -zs], 8, 4, M.frame, `ขาชิ้นเดียว${name}: ไม่มีเข่า/ข้อเท้า`);
+  rbox(legMech, [8, 6, 12], [s*2.8, -LEG + 6, -zs], M.frame, `ข้อต่อขา→ฝ่าเท้า${name}`, 1);
+  const sleeve = group(hip, [s*2.8, -LEG/2 - 3, -zs/2]);
+  sleeve.quaternion.setFromUnitVectors(V(0,1,0), V(0, LEG - 23, zs).normalize());
+  const sg = new THREE.CapsuleGeometry(12.5, 16, 8, 20);
+  addFur(sleeve, sg, {col:plainCol, len:8, grav:2, rep:new THREE.Vector2(12, 6), layers:20, lift:0.5, messy:0.5});
+  const foot = group(hip, [s*2.8, -LEG, -zs]);
+  const boot = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI*2, 0, Math.PI/2), M.boot); boot.scale.set(15, 10, 23); boot.position.set(0, -6.5, 8); boot.castShadow = true; foot.add(boot);
+  { const pg = new THREE.SphereGeometry(1, 32, 16, 0, Math.PI*2, 0, Math.PI/2); pg.scale(15, 10, 23); const pawFur = new THREE.Group(); pawFur.position.copy(boot.position); foot.add(pawFur);
+    addFur(pawFur, pg, {col:plainCol, len:5, grav:0.8, rep:new THREE.Vector2(12, 6), layers:14, lift:0.5, messy:0.5}); }
+  boot.userData.name = `อุ้งเท้า${name} (พิมพ์ 3D หุ้มขน)`; bootMeshes.push(boot);
+  const footMech = mechGroup(foot);
+  const rg = new THREE.SphereGeometry(1, 40, 20, 0, Math.PI*2, Math.PI/2, Math.PI/2);
+  const sole = mesh(footMech, rg, M.sole, [0, -6.5, 8], `พื้นรองเท้าโค้ง (rocker) ${name}: TPU นิ่ม ให้หุ่นโยกขึ้นไปยืนบนเท้าเดียวได้`); sole.scale.set(14.5, 5.5, 23);
+  legs.push({s, hip, foot, servo:hipS});
+}
+const FOOT_X = 21.9 + 2.8;
+
+// ---------------- footprints ----------------
+const prints = [];
+const printMat = () => new THREE.MeshBasicMaterial({color:0xffc861, transparent:true, opacity:.85, toneMapped:false, depthWrite:false});
+function addPrint(leg){
+  const g = new THREE.Group(); const m = printMat();
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(1, 24), m); pad.scale.set(10, 14, 1); g.add(pad);
+  for (const [dx, dz] of [[-7, 16], [0, 19], [7, 16]]){ const t = new THREE.Mesh(new THREE.CircleGeometry(3, 16), m); t.position.set(dx, dz, 0); g.add(t); }
+  const p = new THREE.Vector3(); leg.foot.getWorldPosition(p);
+  g.rotation.x = -Math.PI/2; g.rotation.z = root.rotation.y + Math.PI; g.position.set(p.x, 0.6, p.z);
+  // pad centre ~8 mm ahead of the ankle axis
+  const fwd = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y)); g.position.addScaledVector(fwd, 6);
+  scene.add(g); prints.push({g, m, born:clock.elapsedTime});
+}
+
+// ---------------- wiring (rebuilt every frame in X-ray, so cables bend with the joints) ----------------
+const wireMats = {}; const wm = (c) => wireMats[c] ||= new THREE.MeshStandardMaterial({color:c, roughness:.5});
+const wires = [], wireMeshes = [];
+const SERVO_C = [0x6b3e1f, 0xd22b2b, 0xf08a24];                    // brown GND, red +, orange signal
+const PWR_C = [0xd22b2b, 0x1b1b1b];
+const RIB7 = [0xd22b2b, 0x1b1b1b, 0xf5d142, 0x2f7de1, 0x2fb34a, 0xffffff, 0x8e44ad];
+function wire(points, colors, name, r = 0.42, gap = 0.9){
+  const ms = colors.map(c => { const m = new THREE.Mesh(new THREE.BufferGeometry(), wm(c)); m.frustumCulled = false; m.userData.name = name; scene.add(m); wireMeshes.push(m); return m; });
+  wires.push({points, ms, r, gap});
+}
+function updateWires(){
+  for (const w of wires){
+    const pts = w.points.map(o => o.getWorldPosition(new THREE.Vector3()));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const N = Math.max(16, pts.length*10);
+    const base = curve.getSpacedPoints(N), fr = curve.computeFrenetFrames(N, false);
+    w.ms.forEach((m, i) => {
+      const off = (i - (w.ms.length - 1)/2) * w.gap;
+      const p = base.map((q, k) => q.clone().addScaledVector(fr.binormals[k], off));
+      m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), N, w.r, 5, false);
+    });
+  }
+}
+const A = anchor;
+const servoCable = (sv, pts, nm) => wire([sv.exit, sv.exit2, ...pts], SERVO_C, `สาย servo 3 เส้น: ${nm}`);
+// servo cables -> hub plugs (right hub: nod, arm R, hip R · left hub: arm L, waist, hip L, neck)
+servoCable(nodS, [A(neck, -10, 3, -27), A(body, -9, 110, -10), A(body, -14, 100, -9.5), A(body, -16, 84, -8), hubs[-1].plugs[0]], 'servo ก้มเงยหัว → แผงขวา (ผ่านคอด้านหลัง)');
+for (const s of [-1, 1]){
+  const armS = shoulders[s < 0 ? 0 : 1];
+  servoCable(armSv[s], [A(body, s*17, 79.5, s < 0 ? 0.5 : -4), hubs[s].plugs[s < 0 ? 1 : 0]], `servo แขน${s<0?'ขวา':'ซ้าย'} → แผง`);
+}
+servoCable(waistS, [A(pelvis, 20, 70, -14), A(body, 14, 77.5, -14), A(body, 18, 79.5, -4), hubs[1].plugs[1]], 'servo เอว → แผงซ้าย (ข้ามข้อต่อเอว)');
+for (const leg of legs){ const s = leg.s;
+  servoCable(leg.servo, [A(pelvis, -s*2.5, 23, leg.s > 0 ? 7.5 : -7.5), A(pelvis, -s*3, 34, 0), A(pelvis, s*6, 52, -0.5), A(pelvis, s*8, 57, -16), A(pelvis, s*8, 64, -17.5),
+    A(body, s*8, 77.5, -16), A(body, s*17, 79.5, 2), hubs[s].plugs[s < 0 ? 2 : 2]], `servo สะโพก${s<0?'ขวา':'ซ้าย'} → แผง (ผ่านรูแผ่นสะโพก ข้ามข้อต่อเอว)`); }
+servoCable(neckS, [A(body, 10, 86, 18), A(body, 17, 80, 16), hubs[1].plugs[3]], 'servo หันหัว → แผงซ้าย');
+// power: battery -> switch -> XL4015 IN, XL4015 IN -> MP1584 IN, XL4015 OUT 6V -> hubs, MP1584 5V -> ESP32
+wire([A(body, 28.5, 104, -16), A(body, 31, 104, -24), A(body, 22, 100, -27.5), A(body, 16, 100, -23)], PWR_C, 'สายแบต → สวิตช์');
+wire([A(body, 16, 96, -23), A(body, 31.5, 92, -26), A(body, 31.5, 80, -26), A(body, 30, 76, -26), A(pelvis, 32, 62, -25.5), A(pelvis, 30, 52, -24), xlIn], PWR_C, 'สวิตช์ → XL4015 IN (ข้ามข้อต่อเอว)', 0.55, 1.2);
+wire([xlInB, A(pelvis, 29, 52, -12), A(pelvis, 30, 53, 12), A(pelvis, 14, 52, 21), mpIn], PWR_C, 'XL4015 IN → MP1584 IN', 0.4, 0.9);
+wire([xlOut, A(pelvis, -30, 52, -24), A(pelvis, -32, 62, -25.5), A(body, -30, 76, -26), A(body, -31, 80.5, -16), hubs[-1].pwr], PWR_C, 'XL4015 OUT 6V → แผง servo ขวา', 0.55, 1.2);
+wire([A(hubs[-1].g, 2.5, -2, -16.5), A(body, -10, 77.2, -11.5), A(body, 10, 77.2, -11.5), A(hubs[1].g, -2.5, -2, -16.5)], PWR_C, 'สายพ่วง 6V แผงขวา → แผงซ้าย', 0.5, 1.1);
+wire([mpOut, A(pelvis, -9, 58, 21.5), A(pelvis, -9, 63, 21.5), A(body, -9, 76.5, 21.5), A(body, -24, 78.5, 23.4), espPin(-1, 0)], PWR_C, 'MP1584 5V → ESP32 (5V, GND)', 0.4, 2.4);
+// signals: hubs -> ESP32 GPIO, IMU, heart LED, eyes and touch through the neck
+wire([hubs[-1].sig, A(body, -24, 80, 22.5), espPin(-1, 3)], [0xf08a24, 0xf08a24, 0xf08a24], 'สายสัญญาณ servo แผงขวา → ESP32', 0.35, 0.8);
+wire([hubs[1].sig, A(body, 24, 80, 22.5), espPin(-1, 18)], [0xf08a24, 0xf08a24, 0xf08a24, 0xf08a24], 'สายสัญญาณ servo แผงซ้าย → ESP32', 0.35, 0.8);
+wire([A(imuG, 0, 1, 7.6), A(body, 0, 81, 20), espPin(-1, 10)], [0xd22b2b, 0x1b1b1b, 0xf5d142, 0x2f7de1], 'IMU → ESP32 (I2C 4 เส้น)', 0.35, 0.8);
+wire([A(ledG, 0, 4, -1), A(body, 3, 104.5, 27.5), A(body, 6, 104, 24.2), espPin(1, 13)], [0xd22b2b, 0x1b1b1b, 0x2fb34a], 'LED หัวใจ → ESP32', 0.35, 0.8);
+for (const [i, s] of [[0, -1], [1, 1]]){
+  wire([eyeHdr[i], A(head, s*14, -24, 24), A(head, s*5, -20, 4), A(nod, -13.1 + s*4, 4, -10), A(neck, s*4, 0, -29), A(body, s*7, 110, -10.5), A(body, s*9, 106.5, -9),
+    A(body, s*9, 107, 21), A(body, s*16, 103.5, 24.2), espPin(1, s < 0 ? 3 : 18)], RIB7, `สายจอตา${s<0?'ขวา':'ซ้าย'} 7 เส้น (SPI) ผ่านคอ`, 0.3, 0.68);
+}
+wire([A(touchG, 0, -1, -4), A(head, 0, 5, -10), A(nod, -13.1, 4, -12), A(neck, 0, 0, -29), A(body, 1, 110, -10.5), A(body, 2, 106.5, -9), A(body, 2, 107, 21), A(body, -6, 103.5, 24.2), espPin(1, 8)],
+  [0xd22b2b, 0x1b1b1b, 0xf5d142], 'Touch sensor → ESP32 ผ่านคอ', 0.32, 0.75);
+wireMeshes.forEach(m => m.visible = false);
+
+// ---------------- cost (prices checked 16 Dec 2026; same as tiny_robot_RnD_parts.xlsx) ----------------
+const FX = 33.96, MARKUP = 0.25;
+const BOM = [
+  ['Servo MG90S', 7, 58, 'ArduinoAll'], ['จอกลม GC9A01 1.28"', 2, 120, 'ArduinoAll'], ['ESP32-S3-DevKitC-1 N16R8', 1, 230, 'ArduinoAll'],
+  ['IMU MPU6050 (GY-521)', 1, 95, 'ModuleMore'], ['Touch TTP223', 1, 25, 'ModuleMore'], ['LED WS2812B', 1, 8, 'ArduinoAll'],
+  ['LiPo 2S 7.4V *', 1, 360, 'ModuleMore'], ['XL4015 buck → 6V', 1, 45, 'ArduinoAll'], ['MP1584 buck → 5V', 1, 25, 'ModuleMore'],
+  ['สวิตช์ SS12D06', 1, 9, 'ModuleMore'], ['โมดูลชาร์จ 2S', 1, 75, 'ArduinoAll'], ['ตัวเตือนแบต LiPo', 1, 40, 'ArduinoAll'],
+  ['สกรู M2/M2.5 (แพ็ค 5)', 6, 19, 'ModuleMore'], ['PLA 1 kg ($15.99)', 1, 15.99*FX, 'Bambu Lab Asia', true],
+];
+{
+  const baht = v => '฿' + Math.round(v).toLocaleString('en-US');
+  let sum = 0, os = 0; for (const [, q, u, , o] of BOM){ sum += q*u; if (o) os += q*u; }
+  const ship = os*MARKUP;
+  document.getElementById('costTotal').textContent = baht(sum + ship);
+  document.getElementById('costBody').innerHTML = BOM.map(([n, q, u, shop]) => `<div class="row"><span>${n}${q>1?` ×${q}`:''}<i>${shop}</i></span><b>${baht(q*u)}</b></div>`).join('')
+    + `<div class="row m"><span>เผื่อค่าส่ง/ภาษี ของต่างประเทศ 25%</span><b>${baht(ship)}</b></div>`
+    + `<div class="row tot"><span>รวมต่อ 1 ตัว</span><b>${baht(sum + ship)}</b></div>`
+    + `<div class="m">* ราคานี้เป็นรุ่น 2000mAh ซึ่งน่าจะใหญ่เกินช่องแบต 57×31×15 มม. ต้องหาแบต 2S ที่ขนาดพอดี · ยังไม่รวมผ้าขน แผ่นปริ้นอเนกประสงค์ ขา header สายไฟ (ไม่ได้เช็คราคา) และค่าส่งร้านไทย · 1 USD = ${FX} บาท</div>`;
+}
+
+// ---------------- motion: gait, cute actions, push & balance ----------------
+// Walking: the waist servo tilts the torso over one foot, the robot rocks onto that foot's rounded edge, the other
+// foot lifts a few mm and its hip servo swings it forward. Every joint is rate-limited to MG90S speed.
+const GAIT = {cycle:1.0, tilt:18*Math.PI/180, rock:5*Math.PI/180, swing:12*Math.PI/180, edge:FOOT_X + 15};
+let mode = 'walk', look = 'plush', speedMul = 1, follow = true, eyeOverride = 'auto', clickMode = 'push', aiOn = true, pushForce = 0.6;
+let phase = 0, amp = 0, prevPhase = 0, actT = 0;
+let posX = 0, posZ = 0, heading = Math.PI/2, owner = null;
+function ease(x){ return x*x*(3 - 2*x); }
+function legAngle(p, b){ return p < 0.5 ? -b + 2*b*ease(p/0.5) : b - 2*b*ease((p - 0.5)/0.5); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const approach = (cur, tgt, step) => cur + clamp(tgt - cur, -step, step);
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const SERVO_RATE = 8;   // rad/s, a little under the MG90S no-load 0.1 s / 60°
+const J = {tilt:0, lean:0, neckY:0, nod:-0.04, armL:0, armR:0};
+
+// ---- mass model (estimated part masses in grams at their place in this model; mm)
+const MASS = [
+  ['หัว (โครง+ขน+จอ 2+touch)', 69, 140, 3, 'up'], ['servo ก้มเงย', 13.4, 125.6, 0, 'up'], ['servo หันหัว', 13.4, 100, 5, 'up'],
+  ['servo แขน ×2', 26.8, 95, 0, 'up'], ['แขน+ขน ×2', 20, 85, 4, 'up'], ['แบต 2S', 45, 97.5, -20.5, 'up'], ['ESP32', 10, 89.7, 25.5, 'up'],
+  ['เปลือกอก+พื้น', 30, 94, 0, 'up'], ['ขนลำตัว', 35, 80, 0, 'up'], ['IMU/LED/แผง/สาย', 15, 85, 0, 'up'],
+  ['servo เอว', 13.4, 67, -2, 'pel'], ['แผ่นสะโพก', 8, 59, -2, 'pel'], ['XL4015', 15, 43, -18.5, 'pel'], ['MP1584', 3, 49, 18.6, 'pel'],
+  ['servo สะโพก ×2', 26.8, 40, 0, 'pel'], ['ขา ×2', 12, 25, 0, 'leg'], ['อุ้งเท้า+พื้นรองเท้า ×2', 25, 6, 8, 'leg'],
+];
+const PHYS = (() => { let m = 0, my = 0, mz = 0, mu = 0, muy = 0, mh = 0, mhy = 0;
+  for (const [, g, y, z, grp] of MASS){ m += g; my += g*y; mz += g*z;
+    if (grp === 'up'){ mu += g; muy += g*y; } if (grp !== 'leg'){ mh += g; mhy += g*y; } }
+  return {grams:m, m:m/1000, yc:my/m/1000, zc:mz/m/1000, fu:mu/m, lw:(muy/mu - WAIST_Y)/1000, fh:mh/m, lh:(mhy/mh - HIP_Y)/1000, k:0.045}; })();
+const EDGE = {side:(FOOT_X + 15)/1000, toe:0.031, heel:0.015};     // support edges from the centre line (m)
+const TIP = {side:Math.atan(EDGE.side/PHYS.yc), toe:Math.atan((EDGE.toe - PHYS.zc)/PHYS.yc), heel:Math.atan((EDGE.heel + PHYS.zc)/PHYS.yc)};
+const deg = (r) => (r*180/Math.PI).toFixed(1);
+const P = {roll:0, rollV:0, pitch:0, pitchV:0, active:false, fallen:false, maxRoll:0, maxPitch:0, t:0, push:null};
+const LIE = 1.3;   // rad: lying on the ground after a fall
+
+function physStep(h){
+  const g = 9.81, m = PHYS.m, k2 = PHYS.k*PHYS.k, yc = PHYS.yc;
+  const xc = -PHYS.fu*PHYS.lw*Math.sin(J.tilt);                 // COM moved sideways by the waist servo
+  const zc = PHYS.zc + PHYS.fh*PHYS.lh*Math.sin(J.lean);        // COM moved fore-aft by both hip servos
+  // roll (positive = top toward the robot's right, pivoting on the right foot's outer edge)
+  if (P.roll !== 0 || P.rollV !== 0){
+    const xe = (P.roll > 0 || (P.roll === 0 && P.rollV > 0)) ? -EDGE.side : EDGE.side;
+    const rx = xc - xe, I = m*(rx*rx + yc*yc + k2);
+    const acc = -(rx*Math.cos(P.roll) - yc*Math.sin(P.roll))*m*g/I;
+    P.rollV = (P.rollV + acc*h)*(1 - 0.4*h);
+    const nx = P.roll + P.rollV*h;
+    if (P.roll !== 0 && Math.sign(nx) !== Math.sign(P.roll)){            // the lifted foot lands
+      P.rollV *= 0.55; P.roll = 0; if (Math.abs(P.rollV) < 0.05) P.rollV = 0;
+    } else P.roll = nx;
+  }
+  // pitch (positive = top forward, pivoting on the toes; negative = backward on the heels)
+  if (P.pitch !== 0 || P.pitchV !== 0){
+    const ze = (P.pitch > 0 || (P.pitch === 0 && P.pitchV > 0)) ? EDGE.toe : -EDGE.heel;
+    const rz = zc - ze, I = m*(rz*rz + yc*yc + k2);
+    const acc = (yc*Math.sin(P.pitch) + rz*Math.cos(P.pitch))*m*g/I;
+    P.pitchV = (P.pitchV + acc*h)*(1 - 0.4*h);
+    const nz = P.pitch + P.pitchV*h;
+    if (P.pitch !== 0 && Math.sign(nz) !== Math.sign(P.pitch)){
+      P.pitchV *= 0.55; P.pitch = 0; if (Math.abs(P.pitchV) < 0.05) P.pitchV = 0;
+    } else P.pitch = nz;
+  }
+  if (Math.abs(P.roll) > LIE){ P.roll = Math.sign(P.roll)*LIE; P.rollV = 0; P.fallen = true; }
+  if (Math.abs(P.pitch) > LIE){ P.pitch = Math.sign(P.pitch)*LIE; P.pitchV = 0; P.fallen = true; }
+  P.maxRoll = Math.max(P.maxRoll, Math.abs(P.roll)); P.maxPitch = Math.max(P.maxPitch, Math.abs(P.pitch));
+}
+
+// ---- push from a click: impulse = force x 0.1 s at the clicked height
+const arrows = [];
+function applyPush(pt, dirW){
+  if (P.fallen) return;
+  const Jimp = pushForce*0.1;
+  const loc = root.worldToLocal(pt.clone());
+  const d = dirW.clone(); d.y = 0; if (d.lengthSq() < 1e-6) return; d.normalize();
+  const dl = d.clone().applyQuaternion(root.quaternion.clone().invert());
+  const hgt = Math.max(0.005, loc.y/1000);
+  const Ir = PHYS.m*(EDGE.side**2 + PHYS.yc**2 + PHYS.k**2), Ip = PHYS.m*(EDGE.toe**2 + PHYS.yc**2 + PHYS.k**2);
+  P.rollV += (-Jimp*dl.x)*hgt/Ir;
+  P.pitchV += (Jimp*dl.z)*hgt/Ip;
+  if (P.roll === 0 && P.rollV !== 0) P.roll = 1e-5*Math.sign(P.rollV);
+  if (P.pitch === 0 && P.pitchV !== 0) P.pitch = 1e-5*Math.sign(P.pitchV);
+  P.active = true; P.t = 0; P.maxRoll = 0; P.maxPitch = 0; amp = 0;
+  const dirTxt = Math.abs(dl.z) > Math.abs(dl.x) ? (dl.z > 0 ? 'จากด้านหลัง (ล้มไปหน้า)' : 'จากด้านหน้า (ล้มไปหลัง)') : (dl.x > 0 ? 'จากด้านขวา (ล้มไปทางซ้าย)' : 'จากด้านซ้าย (ล้มไปทางขวา)');
+  P.push = {F:pushForce, h:loc.y, dirTxt, ai:aiOn};
+  const ar = new THREE.ArrowHelper(d, pt.clone().addScaledVector(d, -70), 66, 0xff5a5a, 16, 10);
+  ar.traverse(o => { if (o.material){ o.material.toneMapped = false; o.material.transparent = true; } });
+  scene.add(ar); arrows.push({ar, t:0});
+}
+function liftUp(){ Object.assign(P, {roll:0, rollV:0, pitch:0, pitchV:0, active:false, fallen:false, push:null}); J.tilt = 0; J.lean = 0; hud.style.display = 'none'; }
+const hud = document.getElementById('pushHud');
+function updateHud(){
+  if (!P.push){ hud.style.display = 'none'; return; }
+  const p = P.push;
+  let res;
+  if (P.fallen) res = `<span class="bad">ล้ม</span> — แบบ 3 servo ลุกเองไม่ได้ กด "ยกขึ้นตั้งใหม่"`;
+  else if (P.active) res = 'กำลังเซ...';
+  else res = `<span class="ok">ทรงตัวได้</span>`;
+  hud.innerHTML = `ผลัก <b>${p.F.toFixed(1)} N</b> นาน 0.1 วิ ${p.dirTxt} ที่ความสูง <b>${p.h.toFixed(0)} มม.</b> · AI ${p.ai ? 'เปิด' : 'ปิด'}<br>`
+    + `เอียงสูงสุด: ข้าง <b>${deg(P.maxRoll)}°</b> · หน้า-หลัง <b>${deg(P.maxPitch)}°</b> → ${res}<br>`
+    + `<span class="m">มุมที่เลยแล้วล้ม (เมื่อ servo อยู่ตรงกลาง): ข้าง ${deg(TIP.side)}° · หน้า ${deg(TIP.toe)}° · หลัง ${deg(TIP.heel)}° — หลังล้มง่ายสุดเพราะส้นเท้าสั้น · มวลรวมประมาณ ${PHYS.grams.toFixed(0)} g จุดศูนย์ถ่วงสูง ${(PHYS.yc*1000).toFixed(0)} มม. · แบบจำลอง rocking block อย่างง่าย</span>`;
+  hud.style.display = 'block';
+}
+
+// ---- petting hand and owner marker
+const skin = new THREE.MeshStandardMaterial({color:0xf2c9a6, roughness:.7});
+const hand = new THREE.Group(); scene.add(hand); hand.visible = false;
+{ const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), skin); palm.scale.set(30, 9, 34); hand.add(palm);
+  for (let i = 0; i < 4; i++){ const f = new THREE.Mesh(new THREE.CapsuleGeometry(5, 22, 6, 10), skin); f.rotation.x = Math.PI/2 - 0.25; f.position.set(-17 + i*11.3, -4, 40); hand.add(f); }
+  const th = new THREE.Mesh(new THREE.CapsuleGeometry(5.5, 18, 6, 10), skin); th.rotation.z = 1.1; th.rotation.x = 0.4; th.position.set(-34, -4, 6); hand.add(th); }
+const ownerMk = new THREE.Group(); scene.add(ownerMk); ownerMk.visible = false;
+{ const ring = new THREE.Mesh(new THREE.TorusGeometry(26, 2.2, 10, 48), new THREE.MeshBasicMaterial({color:0xffc861, toneMapped:false})); ring.rotation.x = Math.PI/2; ownerMk.add(ring);
+  const hs = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape, {depth:2, bevelEnabled:false}), new THREE.MeshBasicMaterial({color:0xff7fb0, toneMapped:false}));
+  hs.scale.setScalar(2.2); hs.position.y = 40; ownerMk.add(hs); ownerMk.userData.heart = hs; }
+
+function setModeUI(v){ mode = v; actT = 0; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+
+function update(dt, t){
+  actT += dt;
+  // ---- push physics + balance controller (IMU -> waist and hip servos)
+  let ctrlTilt = 0, ctrlLean = 0;
+  if (P.active){
+    P.t += dt;
+    if (aiOn && !P.fallen){ ctrlTilt = clamp(-(3.2*P.roll + 0.35*P.rollV), -0.45, 0.45); ctrlLean = clamp(-(3.2*P.pitch + 0.35*P.pitchV), -0.3, 0.3); }
+    const n = Math.ceil(dt/0.0015); for (let i = 0; i < n; i++) physStep(dt/n);
+    if (!P.fallen && P.roll === 0 && P.pitch === 0 && P.rollV === 0 && P.pitchV === 0 && P.t > 0.6) P.active = false;
+    if (P.fallen) P.active = true;
+  }
+  updateHud();
+  for (let i = arrows.length - 1; i >= 0; i--){ const a = arrows[i]; a.t += dt; a.ar.traverse(o => { if (o.material) o.material.opacity = Math.max(0, 1 - a.t/1.2); }); if (a.t > 1.2){ scene.remove(a.ar); arrows.splice(i, 1); } }
+
+  // ---- gait (walking, following the owner, dancing in place)
+  const gaitMode = mode === 'walk' || mode === 'follow' || mode === 'dance';
+  const target = gaitMode && !P.active ? 1 : 0;
+  amp = P.active ? 0 : approach(amp, target, dt*1.2);
+  const cyc = mode === 'dance' ? 0.6 : GAIT.cycle;
+  if (amp > 0.001) phase = (phase + dt/cyc) % 1; else phase = 0;
+  const stepAmp = Math.max(0, (amp - 0.4)/0.6) * (mode === 'dance' ? 0 : 1);
+  const wave = Math.sin(2*Math.PI*phase);
+  const gaitTilt = GAIT.tilt*amp*wave*(mode === 'dance' ? 0.85 : 1);
+  const gaitRock = GAIT.rock*amp*wave;
+  // steering: owner -> turn toward it; walk -> slow circle. Turning uses unequal strides + foot slip.
+  const v = (2*LEG*Math.sin(GAIT.swing*stepAmp)) / (GAIT.cycle/2);
+  let turn = 0;
+  if (mode === 'follow' && owner){
+    const dx = owner.x - posX, dz = owner.z - posZ, dist = Math.hypot(dx, dz);
+    turn = clamp(wrapA(Math.atan2(dx, dz) - heading)*1.4, -0.5, 0.5);
+    if (dist < 75){ owner = null; ownerMk.visible = false; setModeUI('hug'); }
+  } else if (mode === 'walk') turn = v/240;
+  const bias = clamp(turn*0.5, -0.35, 0.35);
+  const aL = legAngle(phase, GAIT.swing*stepAmp*(1 - bias)), aR = legAngle((phase + 0.5) % 1, GAIT.swing*stepAmp*(1 + bias));
+  if (v > 0){ heading += turn*dt; posX += Math.sin(heading)*v*dt; posZ += Math.cos(heading)*v*dt; }
+  root.position.set(posX, 0, posZ); root.rotation.y = heading;
+  if ((mode === 'walk' || mode === 'follow') && stepAmp > 0.1){
+    if (prevPhase < 0.5 && phase >= 0.5) addPrint(legs[1]);
+    if (phase < prevPhase) addPrint(legs[0]);
+  }
+  prevPhase = phase;
+
+  // ---- actions: targets for waist, neck, nod, arms + eyes + heart
+  const breathe = Math.sin(t*2.2);
+  let tiltA = 0, neckT = 0, nodT = -0.04 + breathe*0.012, armLT = 0, armRT = 0, eye = 'normal', hRate = 1.6, hGain = 1, petting = false;
+  const swingArm = Math.sin(2*Math.PI*phase)*0.18*amp;
+  armLT = swingArm; armRT = -swingArm;
+  if (mode === 'walk' || mode === 'follow'){ neckT = Math.sin(t*0.35)*0.15 + (mode === 'follow' ? clamp(turn, -0.4, 0.4) : 0); eye = 'normal'; }
+  else if (mode === 'stand'){ neckT = Math.sin(t*0.5)*0.4; eye = Math.sin(t*0.3) > 0.75 ? 'happy' : 'normal'; }
+  else if (mode === 'wave'){ const w = Math.min(1, actT*2.5); armRT = -2.1*w + Math.sin(t*9)*0.3*w; neckT = 0.2; nodT = -0.18; tiltA = 0.06*Math.sin(t*3); eye = 'wink'; hRate = 3; }
+  else if (mode === 'hug'){ const w = Math.min(1, actT*2); armLT = armRT = -1.45*w + Math.sin(t*2.4)*0.12; nodT = -0.3; tiltA = 0.07*Math.sin(t*1.6); eye = 'love'; hRate = 6; hGain = 1.35; }
+  else if (mode === 'dance'){ armLT = -0.9 - 0.7*Math.sin(2*Math.PI*phase); armRT = -0.9 + 0.7*Math.sin(2*Math.PI*phase); nodT = -0.08 + 0.15*Math.sin(4*Math.PI*phase);
+    neckT = 0.3*Math.sin(2*Math.PI*phase); eye = Math.sin(t*1.3) > 0 ? 'excited' : 'happy'; hRate = 5; hGain = 1.25; }
+  else if (mode === 'look'){ const s = Math.sin(actT*0.9); neckT = 0.8*Math.sign(s)*Math.min(1, Math.abs(s)*1.6); nodT = -0.12 + 0.1*Math.sin(actT*0.6); tiltA = 0.05*Math.sin(actT*0.9); eye = 'curious'; }
+  else if (mode === 'sleep'){ const cyc7 = actT % 7; const jerk = cyc7 > 5.6 && cyc7 < 6.1; nodT = jerk ? -0.1 : Math.min(0.45, 0.05 + actT*0.12); armLT = armRT = 0.12;
+    tiltA = 0.05*Math.sin(t*0.8); eye = jerk ? 'surprised' : (actT > 3 ? 'closed' : 'sleepy'); hRate = 0.8; hGain = 0.55; }
+  else if (mode === 'scared'){ const w = Math.min(1, actT*6); armLT = armRT = -2.4*w; nodT = -0.35*w; neckT = 0.05*Math.sin(t*40)*w; tiltA = 0.03*Math.sin(t*38); eye = 'surprised'; hRate = 8; hGain = 1.3; }
+  else if (mode === 'pet'){ petting = true; nodT = -0.22 + 0.06*Math.sin(actT*2.2*Math.PI*0.8); neckT = 0.12*Math.sin(actT*1.3); tiltA = 0.08*Math.sin(actT*1.6); armLT = armRT = -0.35; eye = 'comfort'; hRate = 2.4; hGain = 1.2; }
+  if (P.active && !P.fallen){ eye = 'surprised'; const fl = Math.min(1, (Math.abs(P.roll) + Math.abs(P.pitch))*6); armLT = armRT = -1.2*fl; hRate = 7; }
+  if (P.fallen){ eye = 'dizzy'; armLT = armRT = 0; nodT = 0; neckT = 0; tiltA = 0; ctrlTilt = 0; ctrlLean = 0; hGain = 0.7; }
+  if (t > nextBlink){ blinkUntil = t + 0.13; nextBlink = t + 2.5 + Math.random()*3; }
+  if (eyeOverride !== 'auto') eye = eyeOverride;
+  else if (t < blinkUntil && (eye === 'normal' || eye === 'curious')) eye = 'closed';
+  setEyes(eye);
+
+  // ---- servos follow their targets at MG90S speed
+  const st = SERVO_RATE*dt;
+  J.tilt = approach(J.tilt, gaitTilt + tiltA + ctrlTilt, st);
+  J.lean = approach(J.lean, ctrlLean, st);
+  J.neckY = approach(J.neckY, neckT, st*0.7); J.nod = approach(J.nod, nodT, st*0.7);
+  J.armL = approach(J.armL, armLT, st); J.armR = approach(J.armR, armRT, st);
+  waist.rotation.z = J.tilt; neck.rotation.y = J.neckY; nod.rotation.x = J.nod;
+  shoulders[0].rotation.x = J.armR; shoulders[1].rotation.x = J.armL;
+  leanG.rotation.x = J.lean;
+  for (const leg of legs) leg.hip.rotation.x = -(leg.s > 0 ? aL : aR) - J.lean;
+  const standA = phase < 0.5 ? aR : aL;
+  pelvis.position.y = -HIP_Y + (LEG*Math.cos(standA) + 12) - HIP_Y;
+  // whole-robot rocking: gait rock + push roll (side), push pitch (fore-aft)
+  const roll = gaitRock + P.roll;
+  const px = roll >= 0 ? -GAIT.edge : GAIT.edge;
+  const pz = P.pitch >= 0 ? 31 : -15;
+  pitchP.position.set(0, 0, pz); pitchP.rotation.x = P.pitch;
+  rock.position.set(px, 0, -pz); rock.rotation.z = roll;
+  leanG.position.set(-px, HIP_Y, 0);
+
+  // ---- heart, hand, owner marker, footprints
+  heartMat.emissiveIntensity = hGain*(1.8 + 0.7*Math.sin(t*hRate));
+  heartLight.intensity = hGain*(400 + 150*Math.sin(t*hRate));
+  hand.visible = petting;
+  if (petting){ const hp = new THREE.Vector3(); head.getWorldPosition(hp);
+    const pat = Math.max(0, Math.sin(actT*2*Math.PI*0.8)); hand.position.set(hp.x, hp.y + 62 - pat*14, hp.z - 4); hand.rotation.set(0.15, heading, 0); }
+  if (ownerMk.visible){ ownerMk.userData.heart.position.y = 40 + Math.sin(t*3)*5; ownerMk.userData.heart.rotation.y = t; }
+  for (let i = prints.length - 1; i >= 0; i--){
+    const a = (clock.elapsedTime - prints[i].born);
+    prints[i].m.opacity = Math.max(0, 0.85 - a/7);
+    if (a > 7){ scene.remove(prints[i].g); prints.splice(i, 1); }
+  }
+  furUniforms.uTime.value = t;
+  sparkles.material.opacity = 0.6 + 0.4*Math.sin(t*3);
+}
+
+// ---------------- look modes ----------------
+function applyLook(){
+  const plush = look === 'plush', mechOnly = look === 'mech';
+  furLayers.forEach(m => m.visible = plush);
+  mech.forEach(m => m.visible = !plush);
+  chest.visible = look === 'xray';
+  head.children.forEach(c => { if (c.material === M.frameGhost) c.visible = look === 'xray'; });
+  bootMeshes.forEach(b => { b.material = plush ? M.boot : M.frameGhost; });
+  eyeMeshes.forEach(e => e.visible = !mechOnly);
+  wireMeshes.forEach(m => m.visible = !plush);
+  heart.visible = !mechOnly;
+  document.getElementById('legend').style.display = plush ? 'none' : 'block';
+  tip.style.display = 'none';
+}
+
+// ---------------- post-processing ----------------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.4, 0.97); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------------- UI ----------------
+const tip = document.getElementById('tip');
+function seg(id, fn){ const el = document.getElementById(id);
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; }
+document.getElementById('costHd').onclick = () => { const c = document.getElementById('cost'); c.classList.toggle('open'); document.getElementById('costArr').textContent = c.classList.contains('open') ? '▴' : '▾'; };
+seg('mode', v => { setModeUI(v); owner = null; ownerMk.visible = false; });
+seg('eyes', v => { eyeOverride = v; eyeMode = ''; });
+seg('clickm', v => clickMode = v);
+document.getElementById('force').oninput = e => { pushForce = +e.target.value; document.getElementById('forceV').textContent = pushForce.toFixed(1) + ' N'; };
+document.getElementById('ai').onchange = e => aiOn = e.target.checked;
+document.getElementById('lift').onclick = () => liftUp();
+
+seg('look', v => { look = v; applyLook(); });
+seg('spd', v => speedMul = +v);
+document.getElementById('follow').onchange = e => follow = e.target.checked;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left)/r.width)*2 - 1, -((e.clientY - r.top)/r.height)*2 + 1); ray.setFromCamera(ndc, camera);
+  if (clickMode === 'name' && look !== 'plush'){
+    const hits = ray.intersectObjects([...mech.filter(m => m.visible), ...wireMeshes.filter(m => m.visible)], true);
+    let o = hits[0]?.object; while (o && !o.userData.name) o = o.parent;
+    if (o){ tip.innerHTML = o.userData.name + (o.userData.price ? `<br><b>ราคา ฿${o.userData.price}</b>` : ''); tip.style.display = 'block'; } else tip.style.display = 'none';
+    return;
+  }
+  const targets = []; root.traverse(o => { if (o.isMesh && o.visible) { let p = o, vis = true; while (p){ if (!p.visible){ vis = false; break; } p = p.parent; } if (vis) targets.push(o); } });
+  const hit = ray.intersectObjects(targets, false)[0];
+  if (hit){ applyPush(hit.point, ray.ray.direction.clone()); return; }
+  const fp = new THREE.Vector3();
+  if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), fp)){
+    owner = {x:fp.x, z:fp.z}; ownerMk.position.set(fp.x, 0.8, fp.z); ownerMk.visible = true; if (!P.fallen) setModeUI('follow');
+  }
+});
+
+function resize(){ const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = w/h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(view); resize();
+
+const clock = new THREE.Clock();
+let simT = 0;
+const camOffset = new THREE.Vector3();
+{ const h = location.hash.slice(1); if (['xray','mech'].includes(h)){ look = h; document.querySelectorAll('#look button').forEach(b => b.classList.toggle('on', b.dataset.v === h)); } }
+applyLook();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05) * speedMul; simT += dt;
+  const before = root.position.clone();
+  update(dt, simT);
+  if (look !== 'plush') updateWires();
+  if (follow){ const d = root.position.clone().sub(before); camera.position.add(d); controls.target.add(d); }
+  key.position.set(root.position.x + 250, 420, root.position.z + 260); key.target.position.copy(root.position);
+  controls.update(); composer.render();
+});
+</script>
+</body>
+</html>
