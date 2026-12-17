@@ -1015,14 +1015,290 @@ function update(dt, t){
   sparkles.material.opacity = 0.6 + 0.4*Math.sin(t*3);
 }
 
+// ---------------- plush skin (same body, fur, mask and eyes as Dustling_plush.html) ----------------
+// The plush model is one signed-distance field. Here it is cut into the rigid pieces the servos move (head, torso + tail,
+// each arm, each leg + foot); each piece is meshed on its own and hung on its joint, so the new look walks and gets pushed.
+const plushSkin = [], eyeSpots = [];
+{
+  const PHEAD = {c:[0,122,1], r:[59,45,48]};
+  const VISOR = {y:115, hw:49, hh:23.5, rad:22, z:10};
+  const PEYE = {x:23.5, y:116};
+  const TAIL = [[0,38,-22],[0,24,-50],[3,68,-54]];
+  const smin = (a,b,k) => { const h=Math.max(k-Math.abs(a-b),0)/k; return Math.min(a,b)-h*h*k*0.25; };
+  const sm = (a,b,x) => { const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
+  function sdEll(px,py,pz,c,r){ const x=(px-c[0])/r[0], y=(py-c[1])/r[1], z=(pz-c[2])/r[2];
+    const k0=Math.hypot(x,y,z), k1=Math.hypot(x/r[0],y/r[1],z/r[2]); return k1<1e-9 ? -Math.min(...r) : k0*(k0-1)/k1; }
+  function sdCap(px,py,pz,a,b,r){ const bax=b[0]-a[0], bay=b[1]-a[1], baz=b[2]-a[2], pax=px-a[0], pay=py-a[1], paz=pz-a[2];
+    const h=Math.min(1,Math.max(0,(pax*bax+pay*bay+paz*baz)/(bax*bax+bay*bay+baz*baz))); return Math.hypot(pax-bax*h,pay-bay*h,paz-baz*h)-r; }
+  function sdRoundRect(u,v,hw,hh,r){ const qx=Math.abs(u)-hw+r, qy=Math.abs(v)-hh+r; return Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-r; }
+  const bez = (t) => { const [a,b,c]=TAIL, u=1-t; return [0,1,2].map(i=>u*u*a[i]+2*u*t*b[i]+t*t*c[i]); };
+  const TAILPTS = Array.from({length:7},(_,i)=>{ const t=i/6; return {p:bez(t), r:7.5+5.5*t*t+(i===6?1:0)}; });
+  // side s: only that side's arm / leg (x*s > 0)
+  function parts(x,y,z){
+    const ax=Math.abs(x);
+    const head = sdEll(x,y,z,PHEAD.c,PHEAD.r);
+    const torso = smin(sdEll(x,y,z,[0,62,0],[32,33,27]), sdEll(x,y,z,[0,47,-1],[33.5,22,28]), 10);
+    const arm = smin(sdCap(ax,y,z,[27,84,2],[45,57,7],10.5), sdEll(ax,y,z,[46,54,7.5],[11,12.5,11]), 5);
+    const leg = smin(sdCap(ax,y,z,[17,36,0],[19,14,1.5],13.5), sdEll(ax,y,z,[20,9.5,6],[16.5,10,22]), 9);
+    let tail = 1e9; for (const s of TAILPTS) tail = smin(tail, Math.hypot(x-s.p[0],y-s.p[1],z-s.p[2])-s.r, 7);
+    return {head, torso, arm, leg, tail};
+  }
+  const faceRecess = (x,y,z) => z > 0 ? 3.5*sm(2,-6,sdRoundRect(x,y-VISOR.y,VISOR.hw,VISOR.hh,VISOR.rad))*sm(8,24,z) : 0;
+  const side = (s, x, d) => Math.max(d, -(x*s + 4));   // keep one side only: cut by a plane just past the middle
+  const SEG = {
+    head:  (x,y,z) => parts(x,y,z).head + faceRecess(x,y,z),
+    torso: (x,y,z) => { const P = parts(x,y,z); return smin(P.torso, P.tail, 7); },
+    armL:  (x,y,z) => side(1, x, parts(x,y,z).arm),  armR: (x,y,z) => side(-1, x, parts(x,y,z).arm),
+    legL:  (x,y,z) => Math.max(side(1, x, parts(x,y,z).leg), -y), legR: (x,y,z) => Math.max(side(-1, x, parts(x,y,z).leg), -y),
+  };
+  // whole doll (for AO), same blend as the plush page
+  function sdfAll(x,y,z){ const P = parts(x,y,z);
+    let d = smin(P.torso, P.head, 16); d = smin(d, P.arm, 7); d = smin(d, P.leg, 9); d = smin(d, P.tail, 7);
+    return Math.max(d + faceRecess(x,y,z), -y); }
+  function gradOf(f, x,y,z, e=0.4){ const gx=f(x+e,y,z)-f(x-e,y,z), gy=f(x,y+e,z)-f(x,y-e,z), gz=f(x,y,z+e)-f(x,y,z-e);
+    const l=Math.hypot(gx,gy,gz)||1; return [gx/l,gy/l,gz/l]; }
+
+  function surfaceNets(f, bmin, bmax, step){
+    const nx=Math.ceil((bmax[0]-bmin[0])/step)+1, ny=Math.ceil((bmax[1]-bmin[1])/step)+1, nz=Math.ceil((bmax[2]-bmin[2])/step)+1;
+    const F=new Float32Array(nx*ny*nz), I=(i,j,k)=>i+nx*(j+ny*k);
+    for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++) F[I(i,j,k)]=f(bmin[0]+i*step,bmin[1]+j*step,bmin[2]+k*step);
+    const C=new Int32Array((nx-1)*(ny-1)*(nz-1)).fill(-1), CI=(i,j,k)=>i+(nx-1)*(j+(ny-1)*k);
+    const pos=[], corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+    const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]], v=new Float32Array(8);
+    for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+      let m=0; for(let c=0;c<8;c++){ const o=corner[c]; v[c]=F[I(i+o[0],j+o[1],k+o[2])]; if(v[c]<0) m|=1<<c; }
+      if(m===0||m===255) continue;
+      let sx=0,sy=0,sz=0,n=0;
+      for(const [a,b] of edges){ if((v[a]<0)===(v[b]<0)) continue; const t=v[a]/(v[a]-v[b]), A=corner[a], B=corner[b];
+        sx+=A[0]+(B[0]-A[0])*t; sy+=A[1]+(B[1]-A[1])*t; sz+=A[2]+(B[2]-A[2])*t; n++; }
+      C[CI(i,j,k)]=pos.length/3; pos.push(bmin[0]+(i+sx/n)*step, bmin[1]+(j+sy/n)*step, bmin[2]+(k+sz/n)*step);
+    }
+    const idx=[], quad=(a,b,c,d,flip)=>{ if(a<0||b<0||c<0||d<0) return; if(flip) idx.push(a,c,b,a,d,c); else idx.push(a,b,c,a,c,d); };
+    for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=0;i<nx-1;i++){ const a=F[I(i,j,k)],b=F[I(i+1,j,k)]; if((a<0)===(b<0)) continue;
+      quad(C[CI(i,j-1,k-1)],C[CI(i,j,k-1)],C[CI(i,j,k)],C[CI(i,j-1,k)],a>=0); }
+    for(let k=1;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=1;i<nx-1;i++){ const a=F[I(i,j,k)],b=F[I(i,j+1,k)]; if((a<0)===(b<0)) continue;
+      quad(C[CI(i-1,j,k-1)],C[CI(i-1,j,k)],C[CI(i,j,k)],C[CI(i,j,k-1)],a>=0); }
+    for(let k=0;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){ const a=F[I(i,j,k)],b=F[I(i,j,k+1)]; if((a<0)===(b<0)) continue;
+      quad(C[CI(i-1,j-1,k)],C[CI(i,j-1,k)],C[CI(i,j,k)],C[CI(i-1,j,k)],a>=0); }
+    const P=new Float32Array(pos), N=new Float32Array(pos.length);
+    for(let q=0;q<P.length;q+=3){ let x=P[q],y=P[q+1],z=P[q+2];
+      for(let it=0;it<3;it++){ const d=f(x,y,z), g=gradOf(f,x,y,z); x-=g[0]*d; y-=g[1]*d; z-=g[2]*d; }
+      const g=gradOf(f,x,y,z); P[q]=x;P[q+1]=y;P[q+2]=z; N[q]=g[0];N[q+1]=g[1];N[q+2]=g[2]; }
+    for(let t=0;t<idx.length;t+=3){ const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
+      const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2], vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
+      const fx=uy*vz-uz*vy, fy=uz*vx-ux*vz, fz=ux*vy-uy*vx;
+      if(fx*(N[a]+N[b]+N[c])+fy*(N[a+1]+N[b+1]+N[c+1])+fz*(N[a+2]+N[b+2]+N[c+2])<0){ const s=idx[t+1]; idx[t+1]=idx[t+2]; idx[t+2]=s; } }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('normal',new THREE.BufferAttribute(N,3)); g.setIndex(idx);
+    return g;
+  }
+
+  function hash3(x,y,z){ let h=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453; return h-Math.floor(h); }
+  function vnoise(x,y,z){ const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z), s=t=>t*t*(3-2*t), u=s(x-xi),v=s(y-yi),w=s(z-zi); let r=0;
+    for(let c=0;c<8;c++){ const a=c&1,b=(c>>1)&1,d=(c>>2)&1; r+=hash3(xi+a,yi+b,zi+d)*(a?u:1-u)*(b?v:1-v)*(d?w:1-w); } return r; }
+  const fbm=(x,y,z)=>0.6*vnoise(x,y,z)+0.3*vnoise(x*2.1+5,y*2.1,z*2.1)+0.1*vnoise(x*4.3,y*4.3+3,z*4.3);
+  const COL = {base:new THREE.Color('#18141d'), violet:new THREE.Color('#7d4fcc'), lilac:new THREE.Color('#a978dc'), cyan:new THREE.Color('#4f9ad8'), blue:new THREE.Color('#4a6fc8'), sole:new THREE.Color('#2e2833')};
+  const patch=(nx,ny,nz,dir,c0,c1)=>{ const l=Math.hypot(...dir); return sm(c0,c1,(nx*dir[0]+ny*dir[1]+nz*dir[2])/l); };
+
+  // per-vertex fur length / lift / AO, colour and comb direction (unchanged from the plush page), plus: hair on skin
+  // buried inside a neighbouring piece is cut, so seams between moving pieces do not grow fur through each other
+  function furAttributes(g, own){
+    const P=g.attributes.position.array, N=g.attributes.normal.array, n=P.length/3;
+    const fur=new Float32Array(n*3), col=new Float32Array(n*3), comb=new Float32Array(n*3), c=new THREE.Color(), tmp=new THREE.Color();
+    for(let i=0;i<n;i++){
+      const x=P[i*3],y=P[i*3+1],z=P[i*3+2], nx=N[i*3],ny=N[i*3+1],nz=N[i*3+2];
+      const pr=parts(x,y,z), ds={head:pr.head,torso:pr.torso,arm:pr.arm,leg:pr.leg,tail:pr.tail};
+      const dmin=Math.min(...Object.values(ds)), w={}; let ws=0;
+      for(const k in ds){ w[k]=Math.exp(-(ds[k]-dmin)/2.5); ws+=w[k]; } for(const k in w) w[k]/=ws;
+      const nz1=fbm(x*0.06,y*0.06,z*0.06), nz2=fbm(x*0.13+9,y*0.13,z*0.13);
+      const hx=(x-PHEAD.c[0])/PHEAD.r[0], hy=(y-PHEAD.c[1])/PHEAD.r[1], hz=(z-PHEAD.c[2])/PHEAD.r[2];
+      const hl=Math.hypot(hx,hy,hz)||1, hdx=hx/hl, hdy=hy/hl, hdz=hz/hl, crown=sm(0.55,0.92,hdy);
+      let len = w.head*(18 + 11*crown*(0.6+0.8*nz2) + 5*(nz1-0.5)) + w.torso*(12.5 + 3*(nz1-0.5)) + w.arm*9.5 + w.leg*10.5 + w.tail*15.5;
+      let lift = w.head*(0.36+0.5*crown) + w.torso*0.3 + w.arm*0.3 + w.leg*0.32 + w.tail*0.45;
+      const sv=sdRoundRect(x,y-VISOR.y,VISOR.hw,VISOR.hh,VISOR.rad), front=sm(VISOR.z-6,VISOR.z+8,z)*w.head;
+      lift += front*sm(-2,8,sv)*sm(16,4,sv)*0.25; len *= 1-front*(1-sm(-3,5,sv));
+      const ring=front*sm(0,6,sv)*sm(22,8,sv); len*=1+0.35*ring; lift+=0.3*ring;
+      const sole=1-sm(3.5,8.5,y); len*=1-sole;
+      // buried skin: distance into the nearest other piece
+      let dOther = 1e9; for (const k in SEG) if (k !== own) dOther = Math.min(dOther, SEG[k](x,y,z));
+      len *= sm(-5, -1, dOther);
+      let occ=0; for(const d of [5,11,18]) occ+=Math.min(1,Math.max(0,sdfAll(x+nx*d,y+ny*d,z+nz*d)/d)); occ/=3;
+      fur[i*3]=len; fur[i*3+1]=lift; fur[i*3+2]=0.3+0.7*occ*occ;
+      c.copy(COL.base);
+      const pv = w.head*Math.max(patch(hdx,hdy,hdz,[-0.72,0.55,0.42],0.9,0.975), patch(hdx,hdy,hdz,[0.75,0.58,0.32],0.91,0.98),
+        0.8*patch(hdx,hdy,hdz,[0.25,0.9,0.35],0.93,0.99), 0.6*patch(hdx,hdy,hdz,[0.8,0.58,-0.1],0.955,0.99),
+        0.6*patch(hdx,hdy,hdz,[-0.8,0.58,-0.05],0.955,0.99), 0.55*patch(hdx,hdy,hdz,[-0.6,0.45,-0.65],0.93,0.985));
+      if(pv>0){ tmp.copy(COL.violet).lerp(COL.cyan, sm(0.35,0.7,nz2)).lerp(COL.lilac, sm(0.7,0.85,nz1)*0.6); c.lerp(tmp, pv*sm(0.3,0.6,nz1+0.15)*0.85); }
+      const bel=w.torso*Math.max(sm(24,6,Math.hypot((x+11)*0.9,(y-43)*0.8,Math.max(0,24-z)*1.4)), 0.6*sm(14,3,Math.hypot(x-14,(y-40)*0.9,Math.max(0,22-z)*1.4)));
+      if(bel>0){ tmp.copy(COL.lilac).lerp(COL.cyan, sm(52,36,y)*0.8+0.2*nz2); c.lerp(tmp, bel*sm(0.25,0.6,nz1+0.1)*0.7); }
+      if(w.arm>0.3){ const t=sm(64,52,y)*w.arm; tmp.copy(COL.blue).lerp(COL.cyan,nz1); c.lerp(tmp,t*0.35*sm(0.35,0.65,nz2)); }
+      if(w.tail>0.2){ const tp=sm(52,68,y)*w.tail; tmp.copy(COL.cyan).lerp(COL.violet, sm(0.4,0.65,nz2)); c.lerp(tmp,tp*0.5*sm(0.3,0.6,nz1+0.1)); }
+      if(sole>0.5) c.copy(COL.sole);
+      col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+      let dx=0,dy=-1,dz=-0.25;
+      if(w.head>0.3){
+        dx=hdx*0.45; dy=-0.75; dz=hdz*0.25-0.35;
+        dx=dx*(1-crown)+crown*(hdx*1.2+(nz1-0.5)*2.2); dy=dy*(1-crown)+crown; dz=dz*(1-crown)+crown*(hdz*0.8+(nz2-0.5)*2.2-0.3);
+        const fr=front*sm(18,0,sv), uy=(y-VISOR.y)*1.6, ul=Math.hypot(x,uy)||1;
+        dx=dx*(1-fr)+fr*x/ul*0.8; dy=dy*(1-fr)+fr*(uy/ul*0.6-0.5); dz=dz*(1-fr)+fr;
+      }
+      if(w.arm>0.4){ dx=(Math.sign(x)||1)*0.45; dy=-1; dz=0.05; }
+      if(w.tail>0.4){ let best=0,bd=1e9; for(let t=0;t<=1;t+=0.05){ const q=bez(t), d=Math.hypot(x-q[0],y-q[1],z-q[2]); if(d<bd){bd=d;best=t;} }
+        const a=bez(Math.max(0,best-0.05)), b=bez(Math.min(1,best+0.05)); dx=b[0]-a[0]; dy=b[1]-a[1]; dz=b[2]-a[2]; }
+      if(w.leg>0.5){ dx=0; dy=-1; dz=-0.1; }
+      dx+=(vnoise(x*0.09,y*0.09,z*0.09+3)-0.5)*1.2; dy+=(vnoise(x*0.09+7,y*0.09,z*0.09)-0.5)*0.8; dz+=(vnoise(x*0.09,y*0.09+11,z*0.09)-0.5)*1.2;
+      const dn=dx*nx+dy*ny+dz*nz; dx-=dn*nx; dy-=dn*ny; dz-=dn*nz;
+      const dl=Math.hypot(dx,dy,dz)||1; comb[i*3]=dx/dl; comb[i*3+1]=dy/dl; comb[i*3+2]=dz/dl;
+    }
+    g.setAttribute('aFur',new THREE.BufferAttribute(fur,3)); g.setAttribute('aCol',new THREE.BufferAttribute(col,3)); g.setAttribute('aComb',new THREE.BufferAttribute(comb,3));
+  }
+
+  // shell-fur shader from the plush page (clumped locks of tapering strands, Kajiya-Kay sheen); one instanced draw per piece
+  const NSHELL = 40;
+  const skinMat = new THREE.ShaderMaterial({
+    uniforms: {uTime: furUniforms.uTime}, alphaToCoverage: true,
+    vertexShader: /*glsl*/`
+      attribute float aH; attribute vec3 aFur; attribute vec3 aCol; attribute vec3 aComb;
+      uniform float uTime;
+      varying vec3 vSkin, vNo, vN, vT, vW, vCol, vFur; varying float vH;
+      void main(){
+        float h = aH, L = aFur.x, lift = aFur.y;
+        vec3 n = normalize(normal);
+        vec3 p = position + n * L * h * (lift + 0.14) + aComb * L * (0.85 - 0.4*lift) * h * h;
+        vec3 down = normalize(inverse(mat3(modelMatrix)) * vec3(0.0, -1.0, 0.0));   // gravity stays world-down when a piece tilts
+        p += down * L * 0.22 * h * h;
+        p.xz += vec2(sin(uTime*1.9 + position.y*0.09), cos(uTime*1.5 + position.x*0.11)) * 0.35 * h * h;
+        vSkin = position; vNo = n; vH = h; vCol = aCol; vFur = aFur;
+        vN = normalize(mat3(modelMatrix) * normalize(n + aComb * h * 0.9));
+        vT = normalize(mat3(modelMatrix) * normalize(aComb * (0.4 + h) + n * (lift + 0.1)));
+        vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /*glsl*/`
+      varying vec3 vSkin, vNo, vN, vT, vW, vCol, vFur; varying float vH;
+      vec3 hash33(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.xxy + p.yxx)*p.zyx); }
+      vec3 vorPt(vec3 x, vec3 n){ vec3 i=floor(x), f=fract(x), s=step(0.5,f)-1.0; float best=9.; vec3 bp=vec3(0.);
+        for(int k=0;k<=1;k++) for(int j=0;j<=1;j++) for(int l=0;l<=1;l++){
+          vec3 g=s+vec3(float(l),float(j),float(k)); vec3 o=hash33(i+g); vec3 r=g+o-f; float rn=dot(r,n); float d=dot(r,r)-0.8*rn*rn;
+          if(d<best){best=d; bp=i+g+o;} }
+        return bp; }
+      void main(){
+        float h = vH, L = vFur.x, ao = vFur.z;
+        vec3 n = normalize(vNo);
+        float cov = 1.0; float tipT = 0.0; vec3 lockRnd = vec3(0.5);
+        if (h > 0.0) {
+          if (L < 0.6) discard;
+          const float CL = 6.5;
+          vec3 cp = vorPt(vSkin / CL, n) * CL; vec3 rc = cp - vSkin; rc -= dot(rc, n) * n;
+          lockRnd = hash33(floor(cp*3.17) + 0.5);
+          float t = h / mix(0.5, 1.0, lockRnd.x); if (t > 1.0) discard;
+          if (length(rc) > 1.05 * CL * pow(1.0 - t, 0.7)) discard;
+          const float SL = 1.35;
+          vec3 q = vSkin + rc * t * 0.7; vec3 sp = vorPt(q / SL, n) * SL; vec3 rs = sp - q; rs -= dot(rs, n) * n;
+          vec3 hs = hash33(floor(sp*7.3) + 0.5);
+          float st = t / mix(0.55, 1.0, hs.y); if (st > 1.0) discard;
+          float sr = SL * 0.68 * (1.0 - st);
+          cov = smoothstep(sr, sr * 0.55, length(rs)); if (cov < 0.02) discard;
+          tipT = st;
+        }
+        vec3 dark = vec3(0.0046, 0.0038, 0.0064);
+        vec3 base = mix(dark, vCol, h > 0.0 ? smoothstep(0.25, 0.5, lockRnd.z) : 0.6) * mix(0.7, 1.35, lockRnd.y);
+        if (L < 0.6) base = vCol;
+        float rootAO = h > 0.0 ? mix(0.35, 1.0, smoothstep(0.0, 0.7, h)) : (L < 0.6 ? 1.0 : 0.25);
+        vec3 col = base * rootAO * ao * (1.0 + 0.35 * smoothstep(0.5, 1.0, tipT));
+        vec3 N = normalize(vN), T = normalize(vT), V = normalize(cameraPosition - vW);
+        vec3 Ls[3]; vec3 Lc[3];
+        Ls[0] = normalize(vec3(-0.55, 0.75, 0.9));  Lc[0] = vec3(1.0, 0.96, 0.94) * 1.55;
+        Ls[1] = normalize(vec3(0.85, 0.25, 0.55));  Lc[1] = vec3(0.78, 0.82, 1.0) * 1.1;
+        Ls[2] = normalize(vec3(0.15, 0.55, -1.0));  Lc[2] = vec3(0.95, 0.88, 1.0) * 1.8;
+        vec3 diff = mix(vec3(0.20, 0.18, 0.22), vec3(0.52, 0.53, 0.6), N.y*0.5+0.5) * 0.5; vec3 spec = vec3(0.0);
+        for (int i=0;i<3;i++){
+          float w = max(0.0, (dot(N, Ls[i]) + 0.45) / 1.45); diff += Lc[i] * w * w;
+          vec3 H = normalize(Ls[i] + V); float th = dot(T, H); float sinTH = sqrt(max(0.0, 1.0 - th*th));
+          spec += Lc[i] * (0.035 * pow(sinTH, 60.0) + 0.015 * pow(sinTH, 8.0)) * w * (0.3 + 0.7 * h) * vec3(0.85, 0.85, 1.0);
+        }
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+        col = col * diff + spec * (0.22 + base * 5.0) + rim * (0.01 + base * 0.5) * vec3(0.8, 0.75, 1.0) * (0.3 + h);
+        gl_FragColor = vec4(col, h > 0.0 ? cov : 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const shadowMat = new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:false});
+  const aH = new THREE.InstancedBufferAttribute(new Float32Array(NSHELL).map((_,i)=>i/(NSHELL-1)), 1);
+
+  // plush coordinates -> robot at rest: the plush head centre (y 122) sits 7 mm lower than the robot's head shell centre
+  const HEAD_OFF = new THREE.Vector3(0, 7, -1);
+  root.updateMatrixWorld(true);
+  const toLocal = (parent, off) => new THREE.Matrix4().copy(parent.matrixWorld).invert().multiply(new THREE.Matrix4().makeTranslation(off.x, off.y, off.z));
+  function piece(key, parent, bmin, bmax, off = new THREE.Vector3()){
+    const g = surfaceNets(SEG[key], bmin, bmax, 2.1); furAttributes(g, key);
+    g.applyMatrix4(toLocal(parent, off));     // positions + normals (aComb is a direction: rotate it too)
+    const rot = new THREE.Matrix3().setFromMatrix4(toLocal(parent, off)); const cb = g.attributes.aComb, v = new THREE.Vector3();
+    for (let i=0;i<cb.count;i++){ v.fromBufferAttribute(cb, i).applyMatrix3(rot).normalize(); cb.setXYZ(i, v.x, v.y, v.z); }
+    const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; for (const k in g.attributes) ig.setAttribute(k, g.attributes[k]);
+    ig.setAttribute('aH', aH); ig.instanceCount = NSHELL;
+    const m = new THREE.Mesh(ig, skinMat); m.frustumCulled = false; parent.add(m); plushSkin.push(m);
+    const sh = new THREE.Mesh(g, shadowMat); sh.castShadow = true; parent.add(sh); plushSkin.push(sh);
+    return m;
+  }
+  piece('head', head, [-66,72,-52], [66,172,54], HEAD_OFF);
+  piece('torso', body, [-40,22,-66], [40,98,32]);
+  piece('armL', shoulders[1], [12,38,-12], [62,98,22]);  piece('armR', shoulders[0], [-62,38,-12], [-12,98,22]);
+  piece('legL', legs[1].hip, [-6,-3,-20], [40,52,32]);  piece('legR', legs[0].hip, [-40,-3,-20], [6,52,32]);
+
+  // face mask: glossy black visor following the head surface, blush strokes painted at its lower corners
+  const hf = SEG.head;
+  const rayZ = (x,y) => { let z=80, d; for(let i=0;i<200;i++){ d=hf(x,y,z); if(d<0.02) break; z-=Math.max(d*0.9,0.05); } return z; };
+  const visorBoundary = (th) => { let lo=0, hi=80; for(let i=0;i<30;i++){ const m=(lo+hi)/2; sdRoundRect(m*Math.cos(th),m*Math.sin(th),VISOR.hw,VISOR.hh,VISOR.rad)<0?lo=m:hi=m; } return lo; };
+  const headM = toLocal(head, HEAD_OFF), headR = new THREE.Matrix3().setFromMatrix4(headM);
+  {
+    const NA=160, NR=26, pos=[], uv=[], idx=[];
+    for(let a=0;a<NA;a++){ const th=a/NA*Math.PI*2, rb=visorBoundary(th)+1.5;
+      for(let r=0;r<=NR;r++){ const t=r/NR, u=t*rb*Math.cos(th), v=t*rb*Math.sin(th), y=VISOR.y+v, z=rayZ(u,y), g=gradOf(hf,u,y,z), b=1.0+2.6*(1-t*t);
+        pos.push(u+g[0]*b, y+g[1]*b, z+g[2]*b); uv.push(0.5+u/(2*(VISOR.hw+2)), 0.5+v/(2*(VISOR.hw+2))); } }
+    for(let a=0;a<NA;a++) for(let r=0;r<NR;r++){ const A=a*(NR+1)+r, B=((a+1)%NA)*(NR+1)+r; idx.push(A,B,B+1, A,B+1,A+1); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx);
+    g.applyMatrix4(headM); g.computeVertexNormals();
+    const tex = canvasTex(512, 512, (x) => {
+      x.fillStyle='#0c0b12'; x.fillRect(0,0,512,512);
+      const S=512/(2*(VISOR.hw+2)); x.strokeStyle='#ffa8cc'; x.lineWidth=6; x.lineCap='round'; x.shadowColor='#ff7fb8'; x.shadowBlur=10;
+      for(const s of [-1,1]) for(let k=0;k<3;k++){ const px=256+s*44*S, py=256+11.5*S, ox=(k-1)*8; x.beginPath(); x.moveTo(px+ox-3,py-7); x.lineTo(px+ox+3,py+7); x.stroke(); }
+    });
+    const visor = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({map:tex, emissiveMap:tex, emissive:0x553344, emissiveIntensity:1.0, roughness:0.22, metalness:0, clearcoat:1, clearcoatRoughness:0.08, envMapIntensity:0.9}));
+    head.add(visor); plushSkin.push(visor);
+  }
+  // blush: three little pink strokes standing just proud of the mask
+  { const geo=new THREE.CapsuleGeometry(0.75, 4.6, 4, 8), mat=new THREE.MeshBasicMaterial({color:0xff9cc8, toneMapped:false});
+    for(const s of [-1,1]) for(let k=0;k<3;k++){
+      const x=s*(40.5+k*2.6), y=VISOR.y-12.5+k*0.4, z=rayZ(x,y), g=gradOf(hf,x,y,z);
+      const m=new THREE.Mesh(geo,mat); m.position.set(x+g[0]*2.6,y+g[1]*2.6,z+g[2]*2.6).applyMatrix4(headM);
+      const nrm = new THREE.Vector3(...g).applyMatrix3(headR).normalize();
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), nrm); m.rotateZ(s*0.4); m.scale.z=0.5; head.add(m); plushSkin.push(m); } }
+  // the animated screen eyes sit on the new mask in plush view (same spots as the plush page); X-ray / mech views keep
+  // them in the printed head shell, where the screens are actually mounted
+  for (const [i, s] of [[0, -1], [1, 1]]){
+    const e = eyeMeshes[i*3].parent;
+    const x=s*PEYE.x, y=PEYE.y, z=rayZ(x,y), g=gradOf(hf,x,y,z);
+    const pos = new THREE.Vector3(x+g[0]*1.2, y+g[1]*1.2, z+g[2]*1.2).applyMatrix4(headM);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), new THREE.Vector3(g[0]*0.6, g[1]*0.6, g[2]*0.6+0.4).applyMatrix3(headR).normalize());
+    eyeSpots.push({e, plush:[pos, q], shell:[e.position.clone(), e.quaternion.clone()],
+      blush: e.children.filter(c => c.geometry?.type === 'CapsuleGeometry')});
+  }
+}
+function placeEyes(plush){
+  for (const sp of eyeSpots){ const [p, q] = plush ? sp.plush : sp.shell; sp.e.position.copy(p); sp.e.quaternion.copy(q); sp.blush.forEach(b => b.visible = !plush); }
+}
+
 // ---------------- look modes ----------------
 function applyLook(){
   const plush = look === 'plush', mechOnly = look === 'mech';
-  furLayers.forEach(m => m.visible = plush);
+  furLayers.forEach(m => m.visible = false);   // old layered-sphere fur, replaced by the plush skin below
+  plushSkin.forEach(m => m.visible = plush);
+  placeEyes(plush);
   mech.forEach(m => m.visible = !plush);
   chest.visible = look === 'xray';
   head.children.forEach(c => { if (c.material === M.frameGhost) c.visible = look === 'xray'; });
-  bootMeshes.forEach(b => { b.material = plush ? M.boot : M.frameGhost; });
+  bootMeshes.forEach(b => { b.material = M.frameGhost; b.visible = !plush; });
   eyeMeshes.forEach(e => e.visible = !mechOnly);
   wireMeshes.forEach(m => m.visible = !plush);
   heart.visible = !mechOnly;
@@ -1031,7 +1307,7 @@ function applyLook(){
 }
 
 // ---------------- post-processing ----------------
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, {type:THREE.HalfFloatType, samples:4}));   // MSAA: fur tips use alpha-to-coverage
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.4, 0.97); composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -1089,7 +1365,7 @@ renderer.setAnimationLoop(() => {
   key.position.set(root.position.x + 250, 420, root.position.z + 260); key.target.position.copy(root.position);
   controls.update(); composer.render();
 });
-window.DUST = {THREE, scene, mech, wireMeshes, waist, neck, nod, shoulders, legs, leanG, pelvis, head, body, chest, M};   // DEBUG-ONLY
+window.DUST = {THREE, scene, plushSkin, mech, wireMeshes, waist, neck, nod, shoulders, legs, leanG, pelvis, head, body, chest, M};   // DEBUG-ONLY
 </script>
 <a href="./" style="position:fixed;z-index:50;padding:7px 12px;border-radius:8px;font:600 12.5px system-ui,sans-serif;text-decoration:none;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(255,255,255,.92);color:#2a2438">← ดูแบบตุ๊กตา (โมเดลใหม่)</a>
 </body>
